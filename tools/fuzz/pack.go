@@ -267,7 +267,7 @@ func runScript(commit string, fuzzers []fuzzer) string {
 	return `#!/bin/sh
 # Kampania fuzzingu goauthgo z gotowych binarek, bez narzędzi Go (docs/fuzzing.md). Commit: ` + commit + `
 #
-# Użycie: ./run.sh [MINUTY_ŁĄCZNIE] [WORKERY]   (domyślnie 1500 min = 25 h, czyli ponad 24 h wymagane przez K5, workery: liczba CPU - 1, najwyżej 10 na macOS i 4 na Linuksie)
+# Użycie: ./run.sh [MINUTY_ŁĄCZNIE] [WORKERY]   (domyślnie 1500 min = 25 h, czyli ponad 24 h wymagane przez K5, workery: liczba CPU - 1, najwyżej 10 na stacji M5 Pro, 6 na mniejszym Macu (M6) i 4 na Linuksie)
 #         przez wspólną kolejkę serwera: ~/fuzz/queue.sh ~/fuzz/goauthgo/` + commit + `   (jedna kampania naraz, nice 19)
 #         WORK=/volume1/fuzz/work ./run.sh 480 2
 #
@@ -284,7 +284,7 @@ CPUS=$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)
 PAR=${2:-$((CPUS > 1 ? CPUS - 1 : 1))}
 OS=$(uname -s | tr 'A-Z' 'a-z')
 MAXPAR=4
-if [ "$OS" = darwin ]; then MAXPAR=10; fi
+if [ "$OS" = darwin ]; then MAXPAR=6; if [ "$CPUS" -ge 15 ]; then MAXPAR=10; fi; fi
 if [ "$PAR" -gt "$MAXPAR" ]; then PAR=$MAXPAR; fi
 say() { echo "$@"; echo "$(date '+%Y-%m-%d %H:%M:%S') $*" >> "$BASE/run.log"; }
 case "$(uname -m)" in

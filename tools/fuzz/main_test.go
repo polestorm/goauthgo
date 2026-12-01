@@ -97,7 +97,7 @@ func TestImportJournal(t *testing.T) {
 }
 
 // run.sh wymienia każdy fuzzer z katalogiem pakietu i binarką, nie używa rozszerzeń bash i ogranicza liczbę
-// procesów roboczych do 4 (wspólny serwer), a na macOS do 10 (stacja M5 Pro).
+// procesów roboczych do 4 (wspólny serwer), a na macOS do 10 (stacja M5 Pro, 15 rdzeni) albo 6 (M6, 12 rdzeni).
 func TestRunScript(t *testing.T) {
 	s := runScript("abc1234", []fuzzer{{"./verify", "FuzzVerify"}, {"./internal/number", "FuzzNumber"}})
 	for _, want := range []string{
@@ -107,7 +107,7 @@ func TestRunScript(t *testing.T) {
 		"internal/number internal-number FuzzNumber\n",
 		"~/fuzz/goauthgo/abc1234",
 		"MAXPAR=4\n",
-		`if [ "$OS" = darwin ]; then MAXPAR=10; fi`,
+		`if [ "$OS" = darwin ]; then MAXPAR=6; if [ "$CPUS" -ge 15 ]; then MAXPAR=10; fi; fi`,
 		`if [ "$PAR" -gt "$MAXPAR" ]; then PAR=$MAXPAR; fi`,
 		"ARCH=$OS-arm64",
 		"-test.fuzzcachedir",
