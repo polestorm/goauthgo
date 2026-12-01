@@ -1,0 +1,50 @@
+name: test
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        go: ["stable"]
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ matrix.go }}
+          cache: false # moduł nie ma zależności, więc nie ma go.sum
+      - uses: actions/cache@v6
+        with:
+          path: testdata/fetched
+          key: fetched-${{ hashFiles('testdata/sources.json') }}
+      - name: fetch test data
+        run: go -C tools/fetch run . -root ../..
+      - name: gofmt
+        if: matrix.os == 'ubuntu-latest'
+        run: test -z "$(gofmt -l .)"
+      - name: no dependencies in the library module
+        if: matrix.os == 'ubuntu-latest'
+        run: "! grep -qE '^(require|replace)' go.mod"
+      - name: no cgo in the library
+        if: matrix.os == 'ubuntu-latest'
+        run: CGO_ENABLED=0 go build ./...
+      - run: go vet ./...
+      - run: go test ./...
+      - name: tools
+        shell: bash
+        run: |
+          for tool in fetch fuzz compare; do
+            go -C tools/$tool vet ./...
+            go -C tools/$tool test -short ./...
+          done
+      - name: race detector
+        if: matrix.os == 'ubuntu-latest'
+        run: go test -race -short ./...

@@ -1,0 +1,10 @@
+compare: goauthgo internal/argon2 against golang.org/x/crypto/argon2 v0.59.0 (black box)
+date 2026-12-01, go1.26.6, darwin/arm64, 10 CPUs, seed 20261201
+random inputs: 100000 compared, 0 differ (23s)
+practical parameters (password 16 bytes, salt 16 bytes, tag 32 bytes; median of 5 runs):
+  t=1 m=65536 KiB p=4: equal=true, own 19.4ms, reference 16ms
+  t=3 m=65536 KiB p=4: equal=true, own 51.9ms, reference 47.9ms
+  t=2 m=19456 KiB p=1: equal=true, own 23.9ms, reference 21.2ms
+  t=1 m=262144 KiB p=1: equal=true, own 172.4ms, reference 155.2ms
+  t=1 m=2097152 KiB p=4: equal=true, own 521.2ms, reference 489ms
+result: no differences

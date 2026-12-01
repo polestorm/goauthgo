@@ -1,0 +1,36 @@
+# Testy i pomiary
+
+## Warstwy
+
+| Warstwa | Gdzie | Co sprawdza |
+|---|---|---|
+| normy | `requirements/standards.md`, `docs/caller-responsibilities.md`, `TestStandardsCoverage` | ASVS L2, NIST SP 800-63B-4, Part 11 §11.300: wymaganie z testem albo obowiązek wywołującego (K1) |
+| wektory | `testdata/fetched/`, `TestVectors` | RFC 9106, 7693, 4226, 6238; hasze `gopasshashgo` (K2) |
+| porównanie | `tools/compare` (`x/crypto` jako czarna skrzynka) | Argon2id na losowych wejściach (K2) |
+| ataki | `TestAttackCatalog` | K3 |
+| skan | `tools/zap` (OWASP ZAP w kontenerze, czarna skrzynka) | `cmd/demo` bez ostrzeżeń wysokich i średnich (K3) |
+| wymagania | `TestRequirementsCovered`, `TestAPISnapshot` | K4 |
+| odporność | `FuzzParse*`, `tools/fuzz`, `docs/fuzzing.md` | K5 (na stacji M5 Pro albo Synology, według reguł rodziny) |
+| sekrety | `TestSecretsNeverLeak`, `TestNoIOImports` | K6 |
+| e2e | `cmd/demo` + przeglądarka bezgłowa w osobnym module | K8 |
+| wydajność | `tools/bench` | K7 |
+
+## Pomiary
+
+| Data | Commit | K1 | K2 | K3 | Uwagi |
+|---|---|---|---|---|---|
+| 2026-11-30 | brak (drzewo robocze przed pierwszym commitem) | mapa jest szkicem: 108 z 108 punktów ma wiersz, 0 ma przyjęte wymagania z testami | — | — | etap 0; `go test ./internal/project -run TestStandardsCoverage -v` po `go -C tools/fetch run . -root ../..` |
+| 2026-12-01 | brak (drzewo robocze przed pierwszym commitem) | mapa nadal szkicem; 7 wymagań etapu 1 przyjętych z testami | wektory RFC 9106 pkt 5 (3 z 3, z wartościami pośrednimi), RFC 7693 dodatki A i E, przykład PHC; korpus `gopasshashgo` 48 z 48; `x/crypto/argon2` v0.59.0: 100 000 losowych wejść, 0 różnic | — | etap 1; `go test ./...` oraz `go -C tools/compare run . -n 100000` (ziarno 20261201, Apple M-series darwin/arm64, 10 rdzeni, Go 1.26.6); surowy wynik: `docs/results/compare-2026-12-01.txt` |
+
+Czas Argon2id wobec `x/crypto` (ten sam przebieg, mediana z 5, darwin/arm64): własna implementacja jest wolniejsza
+o 7–21 % zależnie od parametrów (np. m=64 MiB, t=3, p=4: 51,9 ms wobec 47,9 ms). To pomiar orientacyjny z maszyny,
+na której pracowały inne procesy; kryterium K7 mierzy `tools/bench` w etapie 9, także na linux/amd64.
+
+## Jak uruchomić
+
+```sh
+go -C tools/fetch run . -root ../..     # dane testowe (RFC, wykaz ASVS); bez nich TestStandardsCoverage kończy się błędem
+gofmt -l . && go vet ./... && go test ./...
+for tool in fetch fuzz compare; do go -C tools/$tool vet ./... && go -C tools/$tool test ./...; done
+go -C tools/compare run . -n 100000    # pełne porównanie z x/crypto (K2), ok. pół minuty
+```

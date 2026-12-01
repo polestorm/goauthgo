@@ -1,0 +1,54 @@
+# Pytania otwarte
+
+1. ~~**Argon2id: własny czy `golang.org/x/crypto/argon2`.**~~ Rozstrzygnięte 2026-11-30: ADR 0002 (własny). Biblioteka standardowa nie ma Argon2 ani BLAKE2b.
+   `x/crypto` utrzymuje zespół Go, ale to zależność spoza biblioteki standardowej. Własna implementacja z RFC 9106
+   i RFC 7693 to ok. 400–600 linii, sprawdzalna wektorami i porównaniem z `x/crypto` jako czarną skrzynką; zasada „I”
+   ROADIE przemawia za własną. Rekomendacja: własna, z `x/crypto` tylko w `tools/compare`. Decyzja właściciela przed
+   etapem 0.
+2. **Magazyn.** Biblioteka definiuje interfejsy (`AccountStore`, `SessionStore`, `TokenStore`, `ThrottleStore`).
+   Czy dostarczamy implementację SQL na `database/sql` (biblioteka standardowa; sterownik i połączenie od wywołującego)
+   z migracjami dla PostgreSQL? Rekomendacja: tak, w podpakiecie `sqlstore`, testowana na PostgreSQL 16–18 w osobnym
+   module testów.
+3. **WebAuthn (passkeys).** Silniejszy od TOTP, odporny na phishing; wymaga CBOR, COSE i weryfikacji poświadczeń.
+   Rekomendacja: po v1, jako osobny etap, jeśli odbiorca poprosi.
+4. **Nagłówki bezpieczeństwa.** CSP, HSTS, `X-Content-Type-Options`, `Referrer-Policy`: czy goauthgo daje gotowy
+   pośrednik, czy to sprawa aplikacji? Rekomendacja: mały pośrednik z bezpiecznymi wartościami domyślnymi w osobnym
+   podpakiecie, bo każda aplikacja rodziny ich potrzebuje.
+5. ~~**Lista haseł zakazanych.**~~ Rozstrzygnięte 2026-12-01: ADR 0004 pkt 2 (zgodnie z rekomendacją). Skąd i na jakiej licencji (np. listy popularnych haseł z projektów otwartych, zrzut
+   skrótów k-anonimowych Have I Been Pwned)? Wymaga pracy offline (intranet). Rekomendacja: lista popularnych haseł
+   na licencji otwartej, osadzona w binarce, z możliwością podania własnej przez wywołującego.
+6. **Okresowa zmiana hasła.** NIST jej odradza, a część procedur klientów i audytorów jej oczekuje (Part 11 §11.300(b)
+   mówi o okresowym przeglądzie). Rekomendacja: opcja wyłączona domyślnie, a w dokumentacji uzasadnienie z NIST do
+   przedstawienia audytorowi.
+
+Pytania 7–11 powstały przy pisaniu mapy norm w etapie 0 (2026-11-30, `requirements/standards.md`, „Uwagi do
+przeglądu”).
+
+7. ~~**AAL2 bez opcji odpornej na phishing.**~~ Rozstrzygnięte 2026-12-01: ADR 0003 pkt 1 (zgodnie z rekomendacją). NIST SP 800-63B-4 pkt 2.2.2 wymaga, żeby weryfikator na AAL2 oferował
+   taką opcję; hasło z TOTP jej nie daje, a WebAuthn jest poza v1 (pytanie 3). K1 mówi „AAL1 i AAL2”. Rekomendacja:
+   v1 deklaruje AAL1 w całości i AAL2 z jednym jawnym wyjątkiem przypisanym wywołującemu (`CR-013`), zapisanym
+   w README w części o słabościach; WebAuthn podnosi to po v1.
+8. ~~**Token CSRF domyślnie.**~~ Rozstrzygnięte 2026-12-01: ADR 0003 pkt 2 (token włączony domyślnie). NIST pkt 5.1 wymaga identyfikatora sesji w treści żądań POST i PUT, a ADR 0001 pkt 4
+   czyni token opcją obok `CrossOriginProtection`. Rekomendacja: token włączony domyślnie (pole formularza albo
+   nagłówek dla HTMX), z możliwością wyłączenia i odnotowaniem odstępstwa od NIST.
+9. ~~**Normalizacja hasła.**~~ Rozstrzygnięte 2026-12-01: ADR 0003 pkt 3 (bez normalizacji domyślnie). ASVS V6.2.8 każe weryfikować hasło dokładnie tak, jak otrzymano; NIST pkt 3.1.1.2 zaleca
+   NFC przed haszowaniem. Hasze `gopasshashgo` liczono bez normalizacji. Rekomendacja: bez normalizacji domyślnie
+   (zgodność z istniejącymi haszami i z ASVS), NFC jako opcja dla nowych instalacji.
+10. **Dodatkowa operacja z tajnym kluczem („pieprz”).** NIST pkt 3.1.1.2 zaleca ją (SHOULD); ADR 0001 jej nie
+    wymienia. Rekomendacja: opcja, klucz od wywołującego, poza v1, jeśli pierwszy odbiorca jej nie potrzebuje.
+    Właściciel 2026-12-01: bez decyzji; nie blokuje etapów 1–3, wraca przy przeglądzie wymagań etapu 2.
+11. **Plik `htmx.min.js` w `cmd/demo`.** Aplikacja demonstracyjna ma działać bez sieci, więc HTMX (licencja 0BSD)
+    trzeba albo osadzić w repozytorium z wpisem w `NOTICE`, albo pobierać narzędziem `tools/fetch` i podawać ścieżką.
+    Potrzebne od etapu 4. Rekomendacja: pobierać (`testdata/fetched/`), bo cudzego kodu nie trzymamy w repozytorium.
+    Właściciel 2026-12-01: bez decyzji; wraca na początku etapu 4.
+
+Pytanie 12 powstało w etapie 1 (2026-12-01).
+
+12. ~~**Normalizacja NFC bez zależności.**~~ Rozstrzygnięte 2026-12-01: ADR 0004 pkt 1 (możliwość (a), także dla identyfikatora logowania). Biblioteka standardowa Go nie ma normalizacji Unicode (jest w
+    `golang.org/x/text`, czyli poza modułem bez zależności). Dotyczy to opcji NFC dla haseł (ADR 0003 pkt 3) i,
+    ważniejsze, normalizacji adresu e-mail jako identyfikatora logowania (ADR 0001 pkt 1, etap 3). Możliwości:
+    (a) funkcja normalizująca podawana przez wywołującego (aplikacja ma `x/text`), domyślnie brak; (b) własna
+    normalizacja z tablic Unicode generowanych narzędziem z plików UCD (kilkaset wierszy kodu i tablice do
+    odświeżania z każdą wersją Unicode); (c) rezygnacja z NFC i porównywanie bajtów. Rekomendacja: (a) dla haseł
+    już teraz (tak zapisano `PWD-007`), a dla identyfikatora logowania decyzja przed etapem 3, z rekomendacją (a)
+    i ostrzeżeniem w dokumentacji, że bez normalizacji dwa zapisy tego samego adresu to dwa identyfikatory.

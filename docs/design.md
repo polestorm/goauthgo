@@ -1,0 +1,32 @@
+# Projekt
+
+Stan: 2026-12-01. Istnieją `password` (haszowanie i weryfikacja; polityka w etapie 2), `internal/argon2`
+i `internal/blake2b`; reszta to plan.
+
+## Pakiety
+
+```
+httpauth     pośrednik net/http: sesja w kontekście żądania, wymaganie zalogowania, HTMX
+flow         operacje wysokiego poziomu: Login, Logout, ChangePassword, EnrollTOTP, RequestReset, Reset, Reauthenticate
+account      konto, identyfikator logowania, stany, ponowne przypisanie
+password     Argon2id (PHC), polityka, lista zakazanych, migracja haszy
+session      identyfikatory, ciasteczka, limity czasu, obrót
+csrf         CrossOriginProtection + token
+throttle     liczniki, opóźnienia, blokady
+totp         HOTP/TOTP, otpauth, kody zapasowe
+reset        tokeny jednorazowe
+event        kody zdarzeń, hak
+store        interfejsy magazynu; memstore (testy, demo); sqlstore (pytanie 2)
+internal/argon2, internal/blake2b   (ADR 0002)
+```
+
+`flow` jest jedynym miejscem, które łączy pakiety; aplikacja może użyć `flow` albo złożyć własny przepływ z części.
+
+`cmd/demo` (aplikacja demonstracyjna), `internal/project` (testy całego repozytorium) i `internal/testkit` nie należą
+do biblioteki. `net/http` wolno importować tylko pakietom `httpauth`, `csrf` i `session` (`SAFE-001`).
+
+## Zasady
+
+- każda operacja `flow` zwraca wynik ze stałym kodem i emituje zdarzenie przed zwróceniem;
+- czas przez interfejs zegara (testy przesuwają czas);
+- nic nie jest zapisywane w postaci jawnej poza danymi, które nie są sekretem.

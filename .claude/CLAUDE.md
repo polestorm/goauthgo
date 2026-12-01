@@ -1,0 +1,68 @@
+# goauthgo — instrukcje dla Claude Code
+
+Projekt: uwierzytelnianie dla aplikacji webowych w Go renderowanych po stronie serwera, z kontami lokalnymi: hasła
+(Argon2id), sesje, ochrona CSRF, ograniczanie prób i blokady, TOTP, odzyskiwanie hasła, ponowne uwierzytelnienie przed
+podpisem elektronicznym, zdarzenia bezpieczeństwa dla ścieżki audytu. Projekt jest agnostyczny wobec odbiorców.
+
+Reguły wspólne rodziny go*go są w `~/.claude/CLAUDE.md` (sekcja „Układ repozytoriów go*go” i następne) i nie są tu
+powtarzane. Ten plik podaje to, co własne dla projektu.
+
+**Stan 2026-12-01: etapy 0 i 1 zrobione (narzędzia, mapa norm, `password` z własnym Argon2id i BLAKE2b,
+`tools/compare`); pierwszy commit i kampania fuzzingu `FuzzParsePHC` zlecona na M6.**
+ADR 0001 jest propozycją do potwierdzenia przez właściciela; ADR 0003 (2026-12-01) rozstrzyga pytania 7–9, ADR 0004 pytania 5 i 12; pytania
+10 i 11 zostają otwarte. Zacznij od
+`README.md`, potem `docs/adr/0001-scope-and-acceptance.md`, `docs/design.md`, `docs/roadmap.md`,
+`docs/provenance.md` i `docs/adr/open-questions.md`.
+
+## Po co i w jakim układzie
+
+- Pierwszy odbiorca: nasz system zarządzania jakością (QMS.Studio, prywatne `../QMS.Studio`). Jego wymagania (stan
+  2026-11-30):
+  - ADR 0015: v1 bez SSO, konta lokalne; logowanie adresem e-mail; **e-mail jest danymi logowania, nie tożsamością**
+    (niezmienny identyfikator konta; zmiana adresu bez utraty historii; konta się nie usuwa, tylko dezaktywuje; adres
+    dezaktywowanego konta nie przechodzi na nową osobę bez jawnej decyzji administratora ze zdarzeniem); odzyskiwanie
+    hasła e-mailem, a bez SMTP reset przez administratora z wymuszoną zmianą hasła; Argon2id; opcjonalnie TOTP;
+  - `docs/architecture.md` pkt 5 i 6: podpis wymaga ponownego podania hasła (i TOTP, jeśli włączone) w tej samej
+    sesji, nieudane próby logowane; ciasteczka `HttpOnly/Secure/SameSite`, CSRF (HTMX), limity prób logowania,
+    wylogowanie po bezczynności (parametr konfiguracji), rejestr logowań w ścieżce audytu;
+  - Part 11 §11.300 (kontrola identyfikatorów i haseł, wykrywanie i zgłaszanie prób nieuprawnionego użycia),
+    Aneks 11 pkt 12;
+  - istniejące hasze z `../controls/gopasshashgo` (format PHC `$argon2id$v=19$m=…,t=…,p=…$sól$skrót`, dziś przez
+    `golang.org/x/crypto/argon2`) muszą się weryfikować bez zmiany i przechodzić na nowe parametry przy logowaniu.
+- Sąsiedzi w rodzinie: `../gosigngo` definiuje interfejs `Reauthenticator`, który `goauthgo` realizuje (adapter
+  w `goauthgo`, bez importu w drugą stronę); `../gobarcodego` (QR do zapisu TOTP rysuje aplikacja);
+  `../controls/gomailergo` (wysyłka wiadomości przez interfejs wywołującego). Wzór układu: `../gozipgo`, `../goxsdgo`.
+
+## Kryteria gotowości (skrót ADR 0001)
+
+| # | Kryterium | Gdzie mierzone | ROADIE |
+|---|---|---|---|
+| K1 | OWASP ASVS (wersja przypięta w ADR) poziom 2, rozdziały uwierzytelniania i sesji oraz wymagania CSRF: każde wymaganie zrealizowane z testem albo jawnie przypisane wywołującemu w `docs/caller-responsibilities.md`; to samo dla NIST SP 800-63B-4 (AAL1 i AAL2) i Part 11 §11.300 | `TestStandardsCoverage` | R |
+| K2 | wektory: RFC 9106 (Argon2), RFC 7693 (BLAKE2b), RFC 4226 i 6238 (HOTP, TOTP); wszystkie hasze z korpusu `gopasshashgo` weryfikują się; Argon2id zgodny z `x/crypto/argon2` (czarna skrzynka) na ≥ 10⁵ losowych wejść | `TestVectors`, `tools/compare` | R |
+| K3 | katalog ataków: zgadywanie haseł i credential stuffing (ograniczenie na konto i na adres), wyliczanie kont (identyczne odpowiedzi i czas w granicy zmierzonej tolerancji), utrwalenie sesji, CSRF (żądanie z innej witryny odrzucone, HTMX przechodzi), powtórzenie kodu TOTP, ponowne użycie tokenu resetu, kradzież ciasteczka po wylogowaniu, wyczerpanie zasobów przez kosztowne haszowanie; skan OWASP ZAP (czarna skrzynka) aplikacji demonstracyjnej bez ostrzeżeń wysokich i średnich | `TestAttackCatalog`, `tools/zap` | I |
+| K4 | każde wymaganie z `requirements/` ma test; publiczne API zgodne z zapisanym wzorcem | `TestRequirementsCovered`, `TestAPISnapshot` | R |
+| K5 | fuzzing ≥ 24 h łącznie bez paniki (ciasteczka, napisy PHC, adresy `otpauth`, formularze) | `FuzzParse*` | I |
+| K6 | bezpieczne domyślnie: hasła, kody i tokeny nigdy w logach, błędach ani zdarzeniach (test przechwytuje); w magazynie tylko skróty tokenów sesji i resetu; porównania w czasie stałym; brak sieci w bibliotece | `TestSecretsNeverLeak`, `TestNoIOImports` | I |
+| K7 | wydajność: parametry Argon2id skalibrowane i zapisane z pomiarem (czas i pamięć na typowym serwerze); ograniczenie równoległych haszowań; obsługa żądania z ważną sesją < 50 µs bez magazynu | `tools/bench` | E |
+| K8 | odbiorca: aplikacja demonstracyjna `cmd/demo` (net/http + HTMX) przechodzi testy e2e; QMS loguje, wylogowuje po bezczynności i ponownie uwierzytelnia przed podpisem przez `gosigngo` | e2e, u odbiorcy | D |
+| K9 | pakiet dowodów: wymagania i normy → testy → wynik ostatniego przebiegu | `tools/evidence` | R |
+
+## Jak pracujemy
+
+- etapy z `docs/roadmap.md`; **następny krok: etap 2** (polityka haseł, lista zakazanych, przehaszowanie,
+  ograniczenie równoległości), zaczynany od przeglądu szkiców `PWD-004`–`PWD-014` z NIST SP 800-63B-4 pkt 3.1.1
+  i ASVS V6.2; źródło listy haseł wybiera etap 2 po sprawdzeniu licencji (ADR 0004); pytanie 2 (magazyn) przed etapem 3;
+- przed testami: `go -C tools/fetch run . -root ../..` (bez pobranych danych testy wektorów i `TestStandardsCoverage`
+  kończą się błędem); po zmianie Argon2id: `go -C tools/compare run . -n 100000`;
+- najpierw test (wektor, wymaganie ASVS, scenariusz ataku), potem kod;
+- repozytorium `github.com/polestorm/goauthgo` (prywatne, założone 2026-12-01); commit i push tylko na prośbę.
+
+Zasady własne projektu:
+- **czysty rodowód** (`docs/provenance.md`): nie czytaj, nie kopiuj i nie przenoś kodu bibliotek uwierzytelniania
+  i sesji (authboss, gorilla/sessions, alexedwards/scs, gorilla/csrf, justinas/nosurf, pquerna/otp, golang.org/x/crypto
+  argon2 i blake2b, Devise, Django auth, Spring Security i podobnych). Wolno je uruchamiać jako czarną skrzynkę;
+- **biblioteka nie dotyka sieci ani systemu plików**; poczta, magazyn sesji i kont przez interfejsy wywołującego;
+  domyślny magazyn w pamięci tylko do testów i demo;
+- tam, gdzie biblioteka standardowa daje mechanizm wyznaczony specyfikacją (np. `net/http.CrossOriginProtection`
+  od Go 1.25, `crypto/hmac`, `crypto/rand`), używamy go i sprawdzamy testami, zamiast pisać własny;
+- **żadnych danych prywatnych w repozytorium**; konta i hasła testowe generowane w testach.

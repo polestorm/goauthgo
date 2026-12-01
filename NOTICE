@@ -1,0 +1,8 @@
+goauthgo
+Copyright 2026 Michał Głębowski
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Test data by other authors (RFC test vectors, password block lists) is fetched, not committed, and is not covered
+by the licence of goauthgo. Sources, licences and checksums will be listed in testdata/README.md and
+testdata/sources.json.

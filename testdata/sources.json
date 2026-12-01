@@ -1,0 +1,71 @@
+{
+  "note": "Źródła danych testowych pobieranych narzędziem tools/fetch. Pobrane pliki nie trafiają do repozytorium (.gitignore). Opis i zasady użycia: testdata/README.md. Każdy plik ma adres i sumę SHA-256; wektory testowe testy wycinają z tekstu RFC (docs/provenance.md: piszemy ze specyfikacji, cudzych implementacji nie pobieramy).",
+  "sets": [
+    {
+      "name": "rfc",
+      "kind": "files",
+      "dest": "testdata/fetched/rfc",
+      "note": "RFC texts with test vectors (IETF Trust Legal Provisions; fetched, not committed). RFC 9106: Argon2 test vectors (section 5). RFC 7693: BLAKE2b example and self-test (appendices A and E). RFC 4226: HOTP test values (appendix D). RFC 6238: TOTP test vectors (appendix B).",
+      "files": [
+        {
+          "path": "rfc9106.txt",
+          "urls": [
+            "https://www.rfc-editor.org/rfc/rfc9106.txt"
+          ],
+          "sha256": "855c06f060379e34285e83a217e9069b5c72e161a1e54df9af5cd88dbb231f31"
+        },
+        {
+          "path": "rfc7693.txt",
+          "urls": [
+            "https://www.rfc-editor.org/rfc/rfc7693.txt"
+          ],
+          "sha256": "c943754888364fe29bbd0bb3c71c6658ef392371497eaa4a9d9dde015b0721e5"
+        },
+        {
+          "path": "rfc4226.txt",
+          "urls": [
+            "https://www.rfc-editor.org/rfc/rfc4226.txt"
+          ],
+          "sha256": "db6974cd02ca33560ec3a191ee9b1016067cd11d1f5d89e7efa36be69482229d"
+        },
+        {
+          "path": "rfc6238.txt",
+          "urls": [
+            "https://www.rfc-editor.org/rfc/rfc6238.txt"
+          ],
+          "sha256": "82947ed9064450850547f55959dc79d2de775f0fa33f7b3f9622fb6c93e69a7a"
+        }
+      ]
+    },
+    {
+      "name": "asvs",
+      "kind": "files",
+      "dest": "testdata/fetched/asvs",
+      "note": "OWASP Application Security Verification Standard 5.0.0, the list of requirements as CSV (CC BY-SA 4.0; fetched, not committed), from github.com/OWASP/ASVS at the commit of the tag v5.0.0_release. TestStandardsCoverage takes from it the requirements that criterion K1 covers.",
+      "files": [
+        {
+          "path": "asvs-5.0.0-en.csv",
+          "urls": [
+            "https://raw.githubusercontent.com/OWASP/ASVS/5cf9b032440be53ce345ab3c130fda46ba1ce7a2/5.0/docs_en/OWASP_Application_Security_Verification_Standard_5.0.0_en.csv"
+          ],
+          "sha256": "98c8fe911b9edb403af8ee05d3ce8201ecac2659e313b053890a62847cdcf680"
+        }
+      ]
+    },
+    {
+      "name": "phc",
+      "kind": "files",
+      "dest": "testdata/fetched/phc",
+      "note": "PHC string format specification (C2SP; fetched, not committed) at a pinned commit of github.com/C2SP/C2SP: the format and the ranges of the Argon2 encoding, and one Argon2id example with a secret.",
+      "files": [
+        {
+          "path": "phc-strings.md",
+          "urls": [
+            "https://raw.githubusercontent.com/C2SP/C2SP/d35150e795e178b7ad26cdff0ec1877bcc9e9723/phc-strings.md"
+          ],
+          "sha256": "b53e4460a558486388233f8ca5cd30ef1f0543c870b7e0bfeecc282c2fbc2bd9"
+        }
+      ]
+    }
+  ]
+}
