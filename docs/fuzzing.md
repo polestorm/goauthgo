@@ -2,8 +2,8 @@
 
 Kryterium K5 (ADR 0001): fuzzery `FuzzParse*` bez paniki i bez naruszenia niezmienników przez co najmniej 24 h
 łącznie na kandydacie do wydania. Kampanię prowadzi `tools/fuzz` (przeniesione z `gosigngo` w etapie 0); każdy
-przebieg dopisuje tu jeden wiersz. Stan z 2026-12-01: jest `FuzzParsePHC` (etap 1); pierwszą kampanię (24 h) zlecono
-2026-12-01 na stację M6 z paczki pierwszego commita; wiersz dopisze `-import` po jej końcu. Lokalny przebieg sprawdzający (60 s, `-parallel 2`, binarka
+przebieg dopisuje tu jeden wiersz. Stan z 2026-12-01: jest `FuzzParsePHC` (etap 1); pierwszą kampanię (25 h, 6 procesów)
+zlecono 2026-12-01 na stację M6 z paczki commita `aa44f34` (kolejka; start po bieżącym zadaniu stacji); wiersz dopisze `-import` po jej końcu. Lokalny przebieg sprawdzający (60 s, `-parallel 2`, binarka
 z `-fuzz=Fuzz`, 7,3 mln wykonań) nie dał znalezisk; nie liczy się do K5.
 
 ## Gdzie wolno uruchamiać
