@@ -6,6 +6,7 @@
 | `fetched/rfc/` | teksty RFC 9106, RFC 7693, RFC 4226, RFC 6238 | `rfc-editor.org`, przez `tools/fetch` | IETF Trust Legal Provisions | nie |
 | `fetched/asvs/` | wykaz wymagań OWASP ASVS 5.0.0 (CSV) | `github.com/OWASP/ASVS`, commit tagu `v5.0.0_release`, przez `tools/fetch` | CC BY-SA 4.0 | nie |
 | `fetched/phc/` | specyfikacja formatu napisów PHC (`phc-strings.md`) | `github.com/C2SP/C2SP`, przypięty commit, przez `tools/fetch` | według C2SP (nie kopiujemy do repozytorium) | nie |
+| `fetched/passwords/` | 100 000 najczęstszych haseł ze zbioru „ten million passwords” (Mark Burnett, 2015) | `github.com/danielmiessler/SecLists`, przypięty commit, przez `tools/fetch` | MIT (SecLists) | nie; pochodny plik `password/common.txt` tak (`tools/pwlist`, wpis w `NOTICE`) |
 | `password/testdata/gopasshashgo.txt` | 48 haszy w formacie `gopasshashgo` dla haseł wyliczanych w teście | `tools/compare -corpus 48` (`x/crypto/argon2` jako czarna skrzynka) | jak repozytorium | tak |
 | `<pakiet>/testdata/fuzz/` | wejścia regresji fuzzingu, od etapu 1 | znaleziska kampanii | jak repozytorium | tak |
 
@@ -29,6 +30,5 @@ polsku.
 
 ## Czego jeszcze nie ma
 
-- lista haseł popularnych (pytanie otwarte 5: źródło i licencja), etap 2;
 - teksty NIST SP 800-63B-4, Part 11 i Aneksu 11 nie są danymi testowymi i nie są pobierane:
   `requirements/standards.md` podaje wersję, adres i datę, pod którą sprawdzono brzmienie.

@@ -43,8 +43,12 @@ func (p Params) valid() bool {
 }
 
 // Hash returns the PHC string of the password with a fresh random salt. The password is hashed exactly as given.
-// The error is an [*Error] with [CodeParamsInvalid] when p is outside the accepted bounds.
+// The error is an [*Error] with [CodeParamsInvalid] when p is outside the accepted bounds and with [CodeTooLong]
+// when the password is longer than [MaxLength] bytes.
 func Hash(password string, p Params) (string, error) {
+	if len(password) > MaxLength {
+		return "", fail(CodeTooLong, "the password is longer than 1024 bytes")
+	}
 	if !p.valid() {
 		return "", fail(CodeParamsInvalid, "Argon2id parameters are outside the accepted bounds")
 	}
@@ -56,7 +60,8 @@ func Hash(password string, p Params) (string, error) {
 
 // Verify reports whether the password matches the stored PHC string. It returns nil when it does, an [*Error] with
 // [CodeMismatch] when it does not, and an [*Error] with one of the CodeHash codes when the string cannot be used.
-// The digests are compared in constant time.
+// The digests are compared in constant time. Verify puts no limit on the length of the password, so that hashes
+// made before the limit of [Hash] existed keep working; limit the size of the request in the application.
 func Verify(password, encoded string) error {
 	h, err := parsePHC(encoded)
 	if err != nil {
@@ -67,6 +72,18 @@ func Verify(password, encoded string) error {
 		return fail(CodeMismatch, "the password does not match")
 	}
 	return nil
+}
+
+// NeedsRehash reports whether the stored PHC string was made with cost parameters other than p, or with a salt or
+// a digest of a length other than [Hash] produces. Call it after a successful [Verify] and, when it returns true,
+// store a new hash of the password the user has just given. It does no hashing. For a string that Verify would
+// refuse it returns false, because there is nothing to migrate.
+func NeedsRehash(encoded string, p Params) bool {
+	h, err := parsePHC(encoded)
+	if err != nil {
+		return false
+	}
+	return h.params != p || len(h.salt) != saltLength || len(h.digest) != digestLength
 }
 
 func derive(password string, h *phc, length int) []byte {

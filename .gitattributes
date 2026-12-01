@@ -4,3 +4,4 @@
 /api/** text eol=lf
 *.go text eol=lf
 *.md text eol=lf
+/password/common.txt text eol=lf

@@ -15,3 +15,10 @@ Każdy wpis: wersja, data, klasa wpływu (format danych / zachowanie / dokumenta
   `Code` i pięć kodów; wzorzec `api/password.txt`), wewnętrzne `internal/argon2` i `internal/blake2b`, narzędzie
   `tools/compare`. Klasa: format danych (napis PHC Argon2id w wersji 19, zgodny z haszami `gopasshashgo`)
   i zachowanie. Dotknięte wymagania: `PWD-001`–`PWD-003`, `PWD-007`, `API-005`, `API-006`, `SAFE-001` (przyjęte).
+- 2026-12-01: ADR 0004 (normalizacja przez funkcję wywołującego; lista haseł popularnych osadzona w binarce).
+- 2026-12-01: etap 2. Pakiet `password`: `Policy`, `Subject`, `IsCommon`, `NeedsRehash`, `Hasher`, `Config`,
+  `NewHasher`, stałe `MinLength`, `MinLengthMultiFactor`, `MaxLength`, `DefaultMaxWait` i sześć nowych kodów
+  (`password-too-short`, `password-too-long`, `password-context`, `password-common`, `password-breached`,
+  `hasher-busy`); plik `password/common.txt` i narzędzie `tools/pwlist`. Klasa: zachowanie. `Hash` odrzuca teraz
+  hasło dłuższe niż 1024 bajty (`password-too-long`); `Verify` nie ma granicy. Dotknięte wymagania: `PWD-004`,
+  `PWD-005`, `PWD-006`, `PWD-008`, `PWD-011` (przyjęte), `PWD-015` (nowy szkic).

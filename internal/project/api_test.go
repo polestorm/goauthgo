@@ -45,8 +45,9 @@ var httpPackages = []string{"httpauth", "csrf", "session"}
 var allowedImports = map[string]bool{
 	"bytes": true, "context": true, "crypto/hmac": true, "crypto/rand": true, "crypto/sha1": true,
 	"crypto/sha256": true, "crypto/subtle": true, "encoding/base32": true, "encoding/base64": true,
+	"embed":           true, // dane wkompilowane w binarkę, bez czytania plików w czasie działania
 	"encoding/binary": true, "encoding/hex": true, "errors": true, "math/bits": true, "net/url": true,
-	"slices": true, "strconv": true, "strings": true, "sync": true, "time": true, "unicode": true,
+	"runtime": true, "slices": true, "strconv": true, "strings": true, "sync": true, "time": true, "unicode": true,
 	"unicode/utf8": true,
 }
 

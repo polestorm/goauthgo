@@ -4,15 +4,31 @@ Authentication for server-rendered Go web applications with local accounts: pass
 CSRF protection, throttling and lockout, TOTP, password reset and re-authentication before an electronic signature.
 Written from NIST SP 800-63B, the OWASP ASVS and the RFCs. No cgo, no dependencies outside the Go standard library.
 
-**Status: stage 1 of 9 done (2026-12-01). The package `password` hashes and verifies passwords with Argon2id;
-sessions, CSRF protection, throttling, TOTP and the rest are not written yet.** Do not use it in production: the
-password policy, the limit on concurrent hashing and the calibrated parameters come in later stages.
+**Status: stage 2 of 9 done (2026-12-01). The package `password` hashes and verifies passwords with Argon2id,
+checks new passwords against a policy and a list of common passwords, and limits concurrent hashing; sessions, CSRF
+protection, throttling, TOTP and the rest are not written yet.** Do not use it in production: the parameters are
+not calibrated yet and nothing but the package `password` exists.
 
 ```go
-stored, err := password.Hash("correct horse battery staple", password.DefaultParams())
-// ...
-err = password.Verify("correct horse battery staple", stored) // nil, or *password.Error with a fixed Code
+hasher, err := password.NewHasher(password.Config{}) // one per application; limits concurrent hashing
+
+// setting a password: length, common passwords, words of the service and of the account
+var policy password.Policy
+err = policy.Check(candidate, password.Subject{Words: []string{email}}) // nil, or *password.Error with a fixed Code
+stored, err := hasher.Hash(ctx, candidate)
+
+// login
+err = hasher.Verify(ctx, given, stored)
+if err == nil && hasher.NeedsRehash(stored) {
+	stored, err = hasher.Hash(ctx, given) // move the account to the current parameters
+}
 ```
+
+The policy follows NIST SP 800-63B-4: at least 15 characters (8 when the account has a second factor), no rules
+about the kinds of characters, and the whole password compared with a block list. The embedded list holds the
+10,000 most frequent passwords of at least 8 characters from a public collection
+([source and licence](NOTICE)); the application can replace or extend it and can add its own set of breached
+passwords. The library never sends a password anywhere.
 
 Argon2id and BLAKE2b are written in this module from RFC 9106 and RFC 7693. They pass every test vector of both
 documents, and Argon2id gives the same output as `golang.org/x/crypto/argon2` v0.59.0 on 100,000 random inputs

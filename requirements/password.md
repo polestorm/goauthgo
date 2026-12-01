@@ -12,19 +12,26 @@ Przyjęte w etapie 1 (2026-12-01) po przeglądzie z tekstem RFC 9106, RFC 7693 i
 | PWD-003 | Każdy skrót ma własną sól 16 bajtów z `crypto/rand` i długość 32 bajtów; sól i parametry kosztu są zapisane w napisie PHC. |
 | PWD-007 | Nie ma reguł składu: hasłem może być każdy ciąg bajtów (drukowalne znaki ASCII, spacja, znaki Unicode). Haszowane są bajty hasła w otrzymanej postaci, bez normalizacji Unicode, obcinania i zmiany wielkości liter (ADR 0003 pkt 3). Normalizację NFC, jeśli aplikacja jej chce, wykonuje wywołujący (ADR 0004 pkt 1). |
 
-Status: szkic
-
-Szkic z etapu 0 (2026-11-30); przegląd z NIST SP 800-63B-4 pkt 3.1.1 i ASVS V6.2 na początku etapu 2.
+Przyjęte w etapie 2 (2026-12-01) po przeglądzie z tekstem NIST SP 800-63B-4 pkt 3.1.1.2 i ASVS 5.0.0 V6.2
+(brzmienie sprawdzone 2026-12-01). Lista haseł: ADR 0004 pkt 2.
 
 | Id | Wymaganie |
 |---|---|
-| PWD-004 | Po udanym logowaniu hasłem, którego skrót ma parametry inne niż bieżące, biblioteka liczy skrót na nowo z bieżącymi parametrami i zapisuje go; nieudany zapis nie unieważnia logowania. |
-| PWD-005 | Minimalna długość hasła to 15 znaków, gdy hasło jest jedynym składnikiem, i 8 znaków, gdy konto ma włączony drugi składnik; długość liczona w punktach kodowych Unicode. Konfiguracja może te wartości tylko podnieść. |
-| PWD-006 | Przyjmowane są hasła o długości co najmniej 64 znaków; górna granica (stała, zapisana w dokumentacji) ogranicza koszt haszowania i daje błąd, a nie obcięcie. Weryfikowane jest całe hasło, bez obcinania i bez zmiany wielkości liter. |
-| PWD-008 | Przy ustawianiu i zmianie hasło jest porównywane w całości z listą zakazanych: osadzoną listą haseł popularnych (co najmniej 3000 pozycji zgodnych z polityką długości), listą słów kontekstowych od wywołującego (w tym identyfikator logowania) i opcjonalnym zbiorem haseł wyciekłych od wywołującego. Odrzucenie ma stały kod z przyczyną. |
+| PWD-004 | Biblioteka rozpoznaje bez haszowania skrót, którego parametry kosztu, długość soli albo długość skrótu różnią się od bieżących (`NeedsRehash`); taki skrót nadal się weryfikuje. Policzenie nowego skrótu po udanym logowaniu i jego zapis należą do przepływu logowania (`PWD-015`). |
+| PWD-005 | Minimalna długość ustawianego hasła to 15 znaków, gdy hasło jest jedynym składnikiem, i 8 znaków, gdy konto ma drugi składnik; długość liczona w punktach kodowych Unicode. Konfiguracja może te wartości tylko podnieść. |
+| PWD-006 | Można ustawić hasło o długości 64 znaków i dłuższe, do stałej granicy 1024 bajtów; ustawienie dłuższego daje błąd ze stałym kodem, a nie obcięcie. Weryfikowane jest całe podane hasło, bez obcinania i bez zmiany wielkości liter; weryfikacja nie ma granicy długości, żeby hasze sprzed jej wprowadzenia działały dalej (rozmiar żądania ogranicza warstwa HTTP). |
+| PWD-008 | Przy ustawianiu hasło jest porównywane w całości (nie fragmentami), bez względu na wielkość liter, z osadzoną listą haseł popularnych (10 000 najczęstszych haseł o długości co najmniej 8 znaków, czyli zgodnych z najniższą długością polityki; odtwarzana przez `tools/pwlist` ze źródła w `testdata/sources.json`) oraz ze słowami kontekstowymi od wywołującego i słowami konta (identyfikator logowania); opcjonalnie ze zbiorem haseł wyciekłych podanym przez wywołującego jako funkcja. Listę osadzoną wywołujący może zastąpić albo rozszerzyć. Każde odrzucenie ma stały kod z przyczyną. Biblioteka nie wysyła hasła do żadnej usługi. |
+| PWD-011 | `Hasher` ogranicza liczbę równoległych haszowań (parametr; domyślnie liczba procesorów podzielona przez liczbę pasów); żądanie ponad limit czeka nie dłużej niż ustalony czas (domyślnie 5 s) albo do końca kontekstu, a potem dostaje wynik ze stałym kodem, bez haszowania. Napis, którego nie da się zweryfikować, jest odrzucany bez zajmowania miejsca. |
+
+Status: szkic
+
+Szkic z etapu 0 (2026-11-30); pozostałe wymagania należą do etapów 3, 7 i 9 (konto, przepływy, kalibracja).
+
+| Id | Wymaganie |
+|---|---|
 | PWD-009 | Hasło nie wygasa z upływem czasu, chyba że wywołujący włączy taką opcję (domyślnie wyłączona, pytanie otwarte 6). Konto można oznaczyć „wymagana zmiana hasła” (dowód kompromitacji, reset przez administratora): logowanie kończy się wtedy wymuszoną zmianą. |
 | PWD-010 | Zmiana hasła wymaga podania hasła bieżącego i nowego; emituje zdarzenie. |
-| PWD-011 | Liczba równoległych haszowań jest ograniczona (parametr); żądanie ponad limit czeka nie dłużej niż ustalony czas, a potem dostaje wynik ze stałym kodem, bez haszowania. |
 | PWD-012 | Domyślne parametry Argon2id są skalibrowane i zapisane z pomiarem czasu i pamięci (`tools/bench`, `docs/results/`). |
 | PWD-013 | Biblioteka nie ma podpowiedzi do hasła ani pytań bezpieczeństwa: w API i w magazynie nie ma na nie pola. |
 | PWD-014 | Historia haseł (zakaz powtórzenia ostatnich N) jest opcją domyślnie wyłączoną; przechowuje tylko skróty. |
+| PWD-015 | Po udanym logowaniu hasłem, którego skrót wymaga przejścia na bieżące parametry (`PWD-004`), przepływ logowania liczy skrót na nowo i zapisuje go; nieudany zapis nie unieważnia logowania. |

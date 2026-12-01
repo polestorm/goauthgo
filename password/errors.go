@@ -14,8 +14,20 @@ const (
 	CodeHashUnsupported Code = "hash-unsupported"
 	// CodeHashParameters: a parameter, the salt or the digest of the stored string is outside the accepted bounds.
 	CodeHashParameters Code = "hash-parameters"
-	// CodeParamsInvalid: the Params given to Hash are outside the accepted bounds.
+	// CodeParamsInvalid: the Params given to Hash or the Config given to NewHasher are outside the accepted bounds.
 	CodeParamsInvalid Code = "params-invalid"
+	// CodeTooShort: the new password is shorter than the minimum length.
+	CodeTooShort Code = "password-too-short"
+	// CodeTooLong: the password is longer than MaxLength bytes.
+	CodeTooLong Code = "password-too-long"
+	// CodeContext: the new password is a word connected with the service or the account.
+	CodeContext Code = "password-context"
+	// CodeCommon: the new password is on the list of common passwords.
+	CodeCommon Code = "password-common"
+	// CodeBreached: the new password is in the set of breached passwords of the application.
+	CodeBreached Code = "password-breached"
+	// CodeBusy: too many passwords are being hashed at the same time; nothing was hashed.
+	CodeBusy Code = "hasher-busy"
 )
 
 // Error is the error type of this package.

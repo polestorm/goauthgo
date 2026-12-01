@@ -1,6 +1,6 @@
 # Projekt
 
-Stan: 2026-12-01. Istnieją `password` (haszowanie i weryfikacja; polityka w etapie 2), `internal/argon2`
+Stan: 2026-12-01. Istnieją `password` (haszowanie, weryfikacja, polityka, lista zakazanych, limit równoległości), `internal/argon2`
 i `internal/blake2b`; reszta to plan.
 
 ## Pakiety

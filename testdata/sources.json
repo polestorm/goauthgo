@@ -66,6 +66,21 @@
           "sha256": "b53e4460a558486388233f8ca5cd30ef1f0543c870b7e0bfeecc282c2fbc2bd9"
         }
       ]
+    },
+    {
+      "name": "passwords",
+      "kind": "files",
+      "dest": "testdata/fetched/passwords",
+      "note": "The 100,000 most common passwords of the 'ten million passwords' dataset (Mark Burnett, 2015), as distributed by github.com/danielmiessler/SecLists (MIT licence) at a pinned commit; fetched, not committed. tools/pwlist builds password/common.txt from it.",
+      "files": [
+        {
+          "path": "xato-net-10-million-passwords-100000.txt",
+          "urls": [
+            "https://raw.githubusercontent.com/danielmiessler/SecLists/a3c9d5a21221dfd4321fb667ff48190e51d02bd9/Passwords/Common-Credentials/xato-net-10-million-passwords-100000.txt"
+          ],
+          "sha256": "1472aafa2561df5e3293aee252aee3ca660c12b399a283cf808bb01b39be388b"
+        }
+      ]
     }
   ]
 }

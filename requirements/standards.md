@@ -42,6 +42,11 @@ Rozbieżności znalezione przy pisaniu mapy (2026-11-30); pytania do właścicie
    `CrossOriginProtection`. Rozstrzygnięte: token włączony domyślnie (ADR 0003 pkt 2).
 3. ASVS V6.2.8 wymaga weryfikacji hasła „dokładnie tak, jak otrzymano”, a NIST pkt 3.1.1.2 zaleca normalizację NFC.
    Rozstrzygnięte: bez normalizacji domyślnie, NFC jako opcja (ADR 0003 pkt 3).
+5. ASVS V6.2.4 mówi o co najmniej 3000 najczęstszych haseł „zgodnych z polityką”. Osadzona lista ma 10 000 haseł
+   o długości co najmniej 8 znaków (najniższa długość polityki, konto z drugim składnikiem). Przy minimum 15 znaków
+   (hasło jako jedyny składnik) pasuje do niej tylko 10 pozycji, bo wśród 100 000 najczęstszych haseł źródła tak
+   długich jest 72: lista częstości o takiej długości nie istnieje, a ochronę daje wtedy sama długość. Stan
+   z etapu 2 (2026-12-01).
 4. ASVS V6.5.5 ogranicza czas życia kodu TOTP do 30 s; okno ±1 krok (ADR 0001 pkt 6) przyjmuje kod do 90 s od
    początku jego kroku. Do rozstrzygnięcia w etapie 6 z tekstem RFC 6238 pkt 5.2.
 5. NIST wymaga „zatwierdzonej kryptografii” (pkt 2.1.2, 2.2.2), a schemat haszowania haseł z SP 800-132 tylko zaleca
@@ -133,7 +138,7 @@ Rozbieżności znalezione przy pisaniu mapy (2026-11-30); pytania do właścicie
 | STD-075 | NIST 63B §3.1.1.2 [lista zakazanych] | porównanie całego hasła z listą haseł popularnych, oczekiwanych i wyciekłych; odrzucenie z podaniem przyczyny; wskazówki wyboru silnego hasła | PWD-008, CR-002 |
 | STD-076 | NIST 63B §3.1.1.2 [formularz] | menedżery haseł i autouzupełnianie dozwolone; zalecane wklejanie i podgląd hasła; hasło przesyłane kanałem chronionym | CR-001, CR-002 |
 | STD-077 | NIST 63B §3.1.1.2 [ograniczanie prób] | ograniczenie liczby nieudanych prób na koncie | THR-001 |
-| STD-078 | NIST 63B §3.1.1.2 [przechowywanie] | skrót z solą funkcją haszowania haseł; sól co najmniej 32 bity; sól i skrót zapisane dla każdego hasła; zalecany zapis schematu i kosztu; zalecana dodatkowa operacja z tajnym kluczem | PWD-001, PWD-002, PWD-003, PWD-004 |
+| STD-078 | NIST 63B §3.1.1.2 [przechowywanie] | skrót z solą funkcją haszowania haseł; sól co najmniej 32 bity; sól i skrót zapisane dla każdego hasła; zalecany zapis schematu i kosztu; zalecana dodatkowa operacja z tajnym kluczem | PWD-001, PWD-002, PWD-003, PWD-004, PWD-015 |
 | STD-079 | NIST 63B §3.1.2.1 | sekrety lookup: z zatwierdzonego generatora, wydawane w sesji AAL2 kanałem chronionym, co najmniej 6 cyfr dziesiętnych | MFA-006 |
 | STD-080 | NIST 63B §3.1.2.2 | sekrety lookup: użycie jednorazowe; przechowywane jako skrót (poniżej 112 bitów: z solą, funkcją haszowania haseł); ograniczanie prób | MFA-006, THR-006 |
 | STD-081 | NIST 63B §3.1.4.1 | OTP: klucz co najmniej 112 bitów; nonce oparty na zegarze zmienia się co najmniej raz na 2 min | MFA-001, MFA-002 |

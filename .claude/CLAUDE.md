@@ -7,8 +7,9 @@ podpisem elektronicznym, zdarzenia bezpieczeństwa dla ścieżki audytu. Projekt
 Reguły wspólne rodziny go*go są w `~/.claude/CLAUDE.md` (sekcja „Układ repozytoriów go*go” i następne) i nie są tu
 powtarzane. Ten plik podaje to, co własne dla projektu.
 
-**Stan 2026-12-01: etapy 0 i 1 zrobione (narzędzia, mapa norm, `password` z własnym Argon2id i BLAKE2b,
-`tools/compare`); pierwszy commit i kampania fuzzingu `FuzzParsePHC` zlecona na M6.**
+**Stan 2026-12-01: etapy 0–2 zrobione (narzędzia, mapa norm, `password` z własnym Argon2id i BLAKE2b, polityką,
+listą haseł popularnych i limitem równoległości, `tools/compare`, `tools/pwlist`); kampania fuzzingu `FuzzParsePHC`
+(commit `aa44f34`) zlecona na M6, wynik do zaimportowania po 2026-12-03.**
 ADR 0001 jest propozycją do potwierdzenia przez właściciela; ADR 0003 (2026-12-01) rozstrzyga pytania 7–9, ADR 0004 pytania 5 i 12; pytania
 10 i 11 zostają otwarte. Zacznij od
 `README.md`, potem `docs/adr/0001-scope-and-acceptance.md`, `docs/design.md`, `docs/roadmap.md`,
@@ -49,11 +50,11 @@ ADR 0001 jest propozycją do potwierdzenia przez właściciela; ADR 0003 (2026-1
 
 ## Jak pracujemy
 
-- etapy z `docs/roadmap.md`; **następny krok: etap 2** (polityka haseł, lista zakazanych, przehaszowanie,
-  ograniczenie równoległości), zaczynany od przeglądu szkiców `PWD-004`–`PWD-014` z NIST SP 800-63B-4 pkt 3.1.1
-  i ASVS V6.2; źródło listy haseł wybiera etap 2 po sprawdzeniu licencji (ADR 0004); pytanie 2 (magazyn) przed etapem 3;
+- etapy z `docs/roadmap.md`; **następny krok: etap 3** (sesje, ciasteczka, magazyn), zaczynany od przeglądu
+  szkiców `SES-*` i `ACC-*` z NIST SP 800-63B-4 pkt 5 i ASVS V7; wymaga pytania 2 (magazyn: czy `sqlstore`);
 - przed testami: `go -C tools/fetch run . -root ../..` (bez pobranych danych testy wektorów i `TestStandardsCoverage`
   kończą się błędem); po zmianie Argon2id: `go -C tools/compare run . -n 100000`;
+  po zmianie źródła listy haseł: `go -C tools/pwlist run . -root ../..`;
 - najpierw test (wektor, wymaganie ASVS, scenariusz ataku), potem kod;
 - repozytorium `github.com/polestorm/goauthgo` (prywatne, założone 2026-12-01); commit i push tylko na prośbę.
 

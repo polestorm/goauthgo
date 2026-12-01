@@ -41,7 +41,7 @@ jobs:
       - name: tools
         shell: bash
         run: |
-          for tool in fetch fuzz compare; do
+          for tool in fetch fuzz compare pwlist; do
             go -C tools/$tool vet ./...
             go -C tools/$tool test -short ./...
           done

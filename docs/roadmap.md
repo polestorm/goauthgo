@@ -6,7 +6,7 @@ Szacunki z 2026-11-30, w godzinach pracy z asystentem; do potwierdzenia razem z 
 |---|---|---|---|
 | 0 | infrastruktura: `tools/fetch` (wektory RFC, lista haseł), mapa ASVS/NIST/Part 11 → wymagania (`requirements/standards.md`), test pokrycia, szkielet fuzzingu, `cmd/demo`, wzorzec API | 4–6 h | zrobiony 2026-11-30, poza listą haseł (pytanie 5) |
 | 1 | Argon2id i BLAKE2b (pytanie 1), format PHC, zgodność z `gopasshashgo`, `tools/compare` z `x/crypto` | 6–9 h | zrobiony 2026-12-01 |
-| 2 | polityka haseł, lista zakazanych, przehaszowanie, ograniczenie równoległości | 4–6 h | — |
+| 2 | polityka haseł, lista zakazanych, przehaszowanie, ograniczenie równoległości | 4–6 h | zrobiony 2026-12-01 |
 | 3 | sesje, ciasteczka, magazyn (interfejsy, `memstore`, `sqlstore` według pytania 2) | 6–9 h | — |
 | 4 | CSRF i pośrednik `httpauth` (HTMX) | 3–5 h | — |
 | 5 | ograniczanie prób, blokady, brak wyliczania kont | 4–6 h | — |
@@ -15,6 +15,24 @@ Szacunki z 2026-11-30, w godzinach pracy z asystentem; do potwierdzenia razem z 
 | 8 | ponowne uwierzytelnienie i adapter `gosigngo` | 2–3 h | — |
 | 9 | utwardzanie i odbiór: katalog ataków, ZAP, fuzzing, kalibracja Argon2id, pakiet dowodów | 5–8 h | — |
 | | **razem** | **42–64 h** | |
+
+## Etap 2: co powstało (2026-12-01)
+
+- `password.Policy` i `Subject`: minimalna długość 15 znaków (8 przy drugim składniku), liczona w punktach kodowych;
+  konfiguracja może ją tylko podnieść; bez reguł składu. Odrzucenie ma kod z przyczyną.
+- Lista zakazanych: osadzony plik `password/common.txt` (10 000 haseł, 91 393 bajty), słowa kontekstowe
+  i słowa konta, opcjonalny zbiór haseł wyciekłych jako funkcja wywołującego. Porównywane jest całe hasło, bez
+  względu na wielkość liter. Źródło: SecLists (licencja MIT), przypięty commit i suma w `testdata/sources.json`;
+  `tools/pwlist` odtwarza plik bajt w bajt (`TestCommittedListReproducible`).
+- `NeedsRehash`: rozpoznanie skrótu o parametrach innych niż bieżące, bez haszowania. Samo przehaszowanie po
+  logowaniu i zapis to przepływ logowania (`PWD-015`, etap 3 i dalej), bo wymaga konta i magazynu.
+- `Hasher`: limit równoległych haszowań z czasem oczekiwania i kodem `hasher-busy`; miejsce na funkcję
+  normalizującą od wywołującego (ADR 0004 pkt 1).
+- Granica 1024 bajtów dotyczy ustawiania hasła (`Hash`, `Policy.Check`). `Verify` jej nie ma: test korpusu
+  `gopasshashgo` pokazał, że inaczej hasz hasła dłuższego niż granica przestałby się weryfikować.
+- Przyjęte wymagania: `PWD-004`, `PWD-005`, `PWD-006`, `PWD-008`, `PWD-011`; nowy szkic `PWD-015`.
+- Czego nie ma: wymuszonej zmiany hasła, zmiany hasła z podaniem bieżącego, historii haseł (`PWD-009`, `PWD-010`,
+  `PWD-014`: wymagają konta, etapy 3 i 7), kalibracji (`PWD-012`, etap 9), decyzji o pieprzu (pytanie 10).
 
 ## Etap 1: co powstało (2026-12-01)
 

@@ -21,6 +21,7 @@
 |---|---|---|---|---|---|
 | 2026-11-30 | brak (drzewo robocze przed pierwszym commitem) | mapa jest szkicem: 108 z 108 punktów ma wiersz, 0 ma przyjęte wymagania z testami | — | — | etap 0; `go test ./internal/project -run TestStandardsCoverage -v` po `go -C tools/fetch run . -root ../..` |
 | 2026-12-01 | brak (drzewo robocze przed pierwszym commitem) | mapa nadal szkicem; 7 wymagań etapu 1 przyjętych z testami | wektory RFC 9106 pkt 5 (3 z 3, z wartościami pośrednimi), RFC 7693 dodatki A i E, przykład PHC; korpus `gopasshashgo` 48 z 48; `x/crypto/argon2` v0.59.0: 100 000 losowych wejść, 0 różnic | — | etap 1; `go test ./...` oraz `go -C tools/compare run . -n 100000` (ziarno 20261201, Apple M-series darwin/arm64, 10 rdzeni, Go 1.26.6); surowy wynik: `docs/results/compare-2026-12-01.txt` |
+| 2026-12-01 | `032c24a` + drzewo robocze etapu 2 | mapa nadal szkicem; 18 z 87 wymagań przyjętych z testami (doszły `PWD-004`–`PWD-006`, `PWD-008`, `PWD-011`) | bez zmian w Argon2id; osadzona lista haseł: 10 000 pozycji, 91 393 bajty, odtwarzalna (`go -C tools/pwlist run . -root ../.. -check`) | — | etap 2; `go test ./internal/project -v` |
 
 Czas Argon2id wobec `x/crypto` (ten sam przebieg, mediana z 5, darwin/arm64): własna implementacja jest wolniejsza
 o 7–21 % zależnie od parametrów (np. m=64 MiB, t=3, p=4: 51,9 ms wobec 47,9 ms). To pomiar orientacyjny z maszyny,
@@ -31,6 +32,7 @@ na której pracowały inne procesy; kryterium K7 mierzy `tools/bench` w etapie 9
 ```sh
 go -C tools/fetch run . -root ../..     # dane testowe (RFC, wykaz ASVS); bez nich TestStandardsCoverage kończy się błędem
 gofmt -l . && go vet ./... && go test ./...
-for tool in fetch fuzz compare; do go -C tools/$tool vet ./... && go -C tools/$tool test ./...; done
+for tool in fetch fuzz compare pwlist; do go -C tools/$tool vet ./... && go -C tools/$tool test ./...; done
 go -C tools/compare run . -n 100000    # pełne porównanie z x/crypto (K2), ok. pół minuty
+go -C tools/pwlist run . -root ../.. -check   # osadzona lista haseł równa odtworzonej ze źródła
 ```
