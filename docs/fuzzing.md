@@ -2,9 +2,11 @@
 
 Kryterium K5 (ADR 0001): fuzzery `FuzzParse*` bez paniki i bez naruszenia niezmienników przez co najmniej 24 h
 łącznie na kandydacie do wydania. Kampanię prowadzi `tools/fuzz` (przeniesione z `gosigngo` w etapie 0); każdy
-przebieg dopisuje tu jeden wiersz. Stan z 2026-12-01: jest `FuzzParsePHC` (etap 1); pierwszą kampanię (25 h, 6 procesów)
-zlecono 2026-12-01 na stację M6 z paczki commita `aa44f34` (kolejka; start po bieżącym zadaniu stacji); wiersz dopisze `-import` po jej końcu. Lokalny przebieg sprawdzający (60 s, `-parallel 2`, binarka
-z `-fuzz=Fuzz`, 7,3 mln wykonań) nie dał znalezisk; nie liczy się do K5.
+przebieg dopisuje tu jeden wiersz. Stan z 2026-12-04: pierwsza kampania
+`FuzzParsePHC` (25 h zegarowych, 6 procesów, stacja M6, commit `aa44f34`, 29 mld wykonań) skończyła się bez
+znalezisk; wiersz jest w tabeli „Przebiegi”. Pakiet `password` zmienił się potem w etapie 2 (parser PHC bez zmian),
+więc o zaliczeniu do K5 zdecyduje porównanie kodu z kandydatem do wydania. `FuzzParseCookie` (etap 3) przeszedł
+lokalny przebieg sprawdzający (45 s, `-parallel 2`, bez znalezisk); kampanii nie miał.
 
 ## Gdzie wolno uruchamiać
 
@@ -48,7 +50,7 @@ Plan; niezmiennik każdego fuzzera doprecyzuje etap, który go dodaje.
 | Fuzzer | Pakiet | Niezmiennik | Od etapu |
 |---|---|---|---|
 | `FuzzParsePHC` | `password` | bez paniki; napis przyjęty zapisuje się z powrotem bajt w bajt i ma parametry w granicach; odrzucenie ma jeden z trzech kodów `hash-…` i nie powtarza wejścia; haszowanie nie jest uruchamiane | 1 (jest) |
-| `FuzzParseCookie` | `session` | bez paniki; wartość ciasteczka o złej długości albo alfabecie nie dociera do magazynu | 3 |
+| `FuzzParseCookie` | `session` | bez paniki; dowolny nagłówek `Cookie` nie daje sesji; do magazynu dociera tylko wartość, którą biblioteka mogła wystawić (43 znaki alfabetu Base64 URL, postać kanoniczna) | 3 (jest) |
 | `FuzzParseForm` | `httpauth` | bez paniki; pola ponad limit rozmiaru dają błąd ze stałym kodem | 4 |
 | `FuzzParseOTPAuth` | `totp` | bez paniki; adres przyjęty zapisuje się z powrotem do równoważnego adresu | 6 |
 
@@ -63,3 +65,4 @@ Ta tabela musi być ostatnia w pliku: `tools/fuzz` dopisuje wiersze na jego koń
 
 | Data | Commit | Host i sprzęt | Fuzzer | Czas zegarowy | Wykonania | Wynik |
 |---|---|---|---|---|---|---|
+| 2026-12-02 04:11 | `aa44f34` | Mac mini M6 (Apple M6, darwin/arm64), 6 procesów, 150 h rdzenia | `FuzzParsePHC` (./password) | 25h0m0s | 29049173037 | ok |

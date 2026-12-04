@@ -1,0 +1,346 @@
+// Package sqlstore keeps accounts and sessions in PostgreSQL through database/sql.
+//
+// The application opens the database with the driver of its choice and hands the handle over, so this package
+// opens no connections and the module needs no driver:
+//
+//	db, err := sql.Open("pgx", dsn)
+//	s := sqlstore.New(db)
+//	err = s.Migrate(ctx) // creates or updates the tables goauthgo_*
+//
+// The package is tested with PostgreSQL 16, 17 and 18 and the driver github.com/jackc/pgx/v5/stdlib. The driver
+// must report the SQLSTATE of an error through a method SQLState() string, as pgx and lib/pq do; with a driver
+// that does not, a taken login is reported as [store.CodeFailure] instead of [store.CodeConflict].
+//
+// The tables hold no clear-text secret: passwords are PHC strings and sessions are stored under the SHA-256 hash
+// of their token. The layout of the tables is a data format; it changes only through a new migration.
+package sqlstore
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/polestorm/goauthgo/store"
+)
+
+// Store is a [store.Store] in a PostgreSQL database. It is safe for concurrent use.
+type Store struct {
+	db *sql.DB
+}
+
+var _ store.Store = (*Store)(nil)
+
+// New returns a Store that uses db. Call [Store.Migrate] before the first use.
+func New(db *sql.DB) *Store {
+	return &Store{db: db}
+}
+
+// advisoryKey to klucz blokady doradczej, która szereguje równoczesne migracje (dowolna stała liczba).
+const advisoryKey = 0x676f61757468 // „goauth”
+
+// Migrate brings the tables to the current version of the schema: it creates them in an empty database and
+// applies the missing migrations in an older one, all in one transaction. It is safe to call at every start of
+// the application and from several instances at once. It never creates an account.
+func (s *Store) Migrate(ctx context.Context) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return failure(err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock($1)`, int64(advisoryKey)); err != nil {
+		return failure(err)
+	}
+	if _, err := tx.ExecContext(ctx, schemaTable); err != nil {
+		return failure(err)
+	}
+	var have int
+	if err := tx.QueryRowContext(ctx, `SELECT coalesce(max(version), 0) FROM goauthgo_schema`).Scan(&have); err != nil {
+		return failure(err)
+	}
+	if have > len(migrations) {
+		return store.Fail(store.CodeFailure, "the database has a newer schema than this version of the library", nil)
+	}
+	for v := have + 1; v <= len(migrations); v++ {
+		if _, err := tx.ExecContext(ctx, migrations[v-1]); err != nil {
+			return failure(err)
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO goauthgo_schema (version) VALUES ($1)`, v); err != nil {
+			return failure(err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return failure(err)
+	}
+	return nil
+}
+
+func failure(err error) error {
+	return store.Fail(store.CodeFailure, "the database operation failed", err)
+}
+
+func notFound(what string) error { return store.Fail(store.CodeNotFound, what+" does not exist", nil) }
+
+// Kody SQLSTATE PostgreSQL: naruszenie klucza obcego i naruszenie unikalności.
+const (
+	foreignKeyViolation = "23503"
+	uniqueViolation     = "23505"
+)
+
+func sqlState(err error) string {
+	var e interface{ SQLState() string }
+	if errors.As(err, &e) {
+		return e.SQLState()
+	}
+	return ""
+}
+
+// affected zamienia wynik polecenia na błąd magazynu: zero zmienionych wierszy to brak rekordu.
+func affected(res sql.Result, err error, what string) error {
+	if err != nil {
+		return failure(err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return failure(err)
+	}
+	if n == 0 {
+		return notFound(what)
+	}
+	return nil
+}
+
+func count(res sql.Result, err error) (int, error) {
+	if err != nil {
+		return 0, failure(err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return 0, failure(err)
+	}
+	return int(n), nil
+}
+
+// CreateAccount implements [store.Accounts].
+func (s *Store) CreateAccount(ctx context.Context, a store.Account) error {
+	if a.ID == "" || a.Login == "" || !a.State.Valid() {
+		return store.Fail(store.CodeInvalid, "the account needs an ID, a login and a defined state", nil)
+	}
+	var changed sql.NullTime
+	if !a.PasswordChangedAt.IsZero() {
+		changed = sql.NullTime{Time: a.PasswordChangedAt.UTC(), Valid: true}
+	}
+	res, err := s.db.ExecContext(ctx, `INSERT INTO goauthgo_accounts
+		(id, login, password_hash, state, must_change_password, created_at, password_changed_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING`,
+		a.ID, a.Login, a.PasswordHash, string(a.State), a.MustChangePassword, a.CreatedAt.UTC(), changed)
+	if err != nil {
+		if sqlState(err) == uniqueViolation {
+			return store.Fail(store.CodeConflict, "the account ID or the login is taken", nil)
+		}
+		return failure(err)
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return failure(err)
+	} else if n == 0 {
+		return store.Fail(store.CodeConflict, "the account ID or the login is taken", nil)
+	}
+	return nil
+}
+
+const accountColumns = `id, login, password_hash, state, must_change_password, created_at, password_changed_at`
+
+func (s *Store) account(ctx context.Context, where, arg string) (store.Account, error) {
+	var a store.Account
+	var state string
+	var changed sql.NullTime
+	err := s.db.QueryRowContext(ctx, `SELECT `+accountColumns+` FROM goauthgo_accounts WHERE `+where+` = $1`, arg).
+		Scan(&a.ID, &a.Login, &a.PasswordHash, &state, &a.MustChangePassword, &a.CreatedAt, &changed)
+	if errors.Is(err, sql.ErrNoRows) {
+		return store.Account{}, notFound("the account")
+	}
+	if err != nil {
+		return store.Account{}, failure(err)
+	}
+	a.State = store.AccountState(state)
+	if changed.Valid {
+		a.PasswordChangedAt = changed.Time
+	}
+	return a, nil
+}
+
+// Account implements [store.Accounts].
+func (s *Store) Account(ctx context.Context, id string) (store.Account, error) {
+	return s.account(ctx, "id", id)
+}
+
+// AccountByLogin implements [store.Accounts].
+func (s *Store) AccountByLogin(ctx context.Context, login string) (store.Account, error) {
+	return s.account(ctx, "login", login)
+}
+
+// SetPassword implements [store.Accounts].
+func (s *Store) SetPassword(ctx context.Context, id, hash string, mustChange bool, at time.Time) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE goauthgo_accounts
+		SET password_hash = $2, must_change_password = $3, password_changed_at = $4 WHERE id = $1`,
+		id, hash, mustChange, at.UTC())
+	return affected(res, err, "the account")
+}
+
+// SetAccountState implements [store.Accounts].
+func (s *Store) SetAccountState(ctx context.Context, id string, state store.AccountState) error {
+	if !state.Valid() {
+		return store.Fail(store.CodeInvalid, "the state is not a defined one", nil)
+	}
+	res, err := s.db.ExecContext(ctx, `UPDATE goauthgo_accounts SET state = $2 WHERE id = $1`, id, string(state))
+	return affected(res, err, "the account")
+}
+
+// SetLogin implements [store.Accounts].
+func (s *Store) SetLogin(ctx context.Context, id, login string) error {
+	if login == "" {
+		return store.Fail(store.CodeInvalid, "the login is empty", nil)
+	}
+	res, err := s.db.ExecContext(ctx, `UPDATE goauthgo_accounts SET login = $2 WHERE id = $1`, id, login)
+	if err != nil && sqlState(err) == uniqueViolation {
+		return store.Fail(store.CodeConflict, "the login is taken", nil)
+	}
+	return affected(res, err, "the account")
+}
+
+const sessionColumns = `token_hash, account_id, authenticated_at, last_seen_at, method, address`
+
+func sessionArgs(n store.Session) []any {
+	return []any{n.TokenHash[:], n.AccountID, n.AuthenticatedAt.UTC(), n.LastSeenAt.UTC(), n.Method, n.Address}
+}
+
+// insertError tłumaczy błąd wstawienia sesji: brak konta albo zajęty hasz.
+func insertError(err error) error {
+	switch sqlState(err) {
+	case foreignKeyViolation:
+		return notFound("the account of the session")
+	case uniqueViolation:
+		return store.Fail(store.CodeConflict, "the token hash is taken", nil)
+	}
+	return failure(err)
+}
+
+// CreateSession implements [store.Sessions].
+func (s *Store) CreateSession(ctx context.Context, n store.Session) error {
+	if n.AccountID == "" {
+		return store.Fail(store.CodeInvalid, "the session needs an account ID", nil)
+	}
+	res, err := s.db.ExecContext(ctx, `INSERT INTO goauthgo_sessions (`+sessionColumns+`)
+		VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING`, sessionArgs(n)...)
+	if err != nil {
+		return insertError(err)
+	}
+	if c, err := res.RowsAffected(); err != nil {
+		return failure(err)
+	} else if c == 0 {
+		return store.Fail(store.CodeConflict, "the token hash is taken", nil)
+	}
+	return nil
+}
+
+type scanner interface{ Scan(dest ...any) error }
+
+func scanSession(row scanner) (store.Session, error) {
+	var n store.Session
+	var h []byte
+	if err := row.Scan(&h, &n.AccountID, &n.AuthenticatedAt, &n.LastSeenAt, &n.Method, &n.Address); err != nil {
+		return store.Session{}, err
+	}
+	copy(n.TokenHash[:], h)
+	return n, nil
+}
+
+// Session implements [store.Sessions].
+func (s *Store) Session(ctx context.Context, h store.TokenHash) (store.Session, error) {
+	n, err := scanSession(s.db.QueryRowContext(ctx,
+		`SELECT `+sessionColumns+` FROM goauthgo_sessions WHERE token_hash = $1`, h[:]))
+	if errors.Is(err, sql.ErrNoRows) {
+		return store.Session{}, notFound("the session")
+	}
+	if err != nil {
+		return store.Session{}, failure(err)
+	}
+	return n, nil
+}
+
+// TouchSession implements [store.Sessions].
+func (s *Store) TouchSession(ctx context.Context, h store.TokenHash, at time.Time) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE goauthgo_sessions SET last_seen_at = $2 WHERE token_hash = $1`, h[:], at.UTC())
+	return affected(res, err, "the session")
+}
+
+// ReplaceSession implements [store.Sessions]. One statement removes the old row and inserts the new one, so two
+// concurrent replacements cannot both succeed.
+func (s *Store) ReplaceSession(ctx context.Context, old store.TokenHash, n store.Session) error {
+	if n.AccountID == "" {
+		return store.Fail(store.CodeInvalid, "the session needs an account ID", nil)
+	}
+	res, err := s.db.ExecContext(ctx, `WITH gone AS (DELETE FROM goauthgo_sessions WHERE token_hash = $7 RETURNING 1)
+		INSERT INTO goauthgo_sessions (`+sessionColumns+`)
+		SELECT $1::bytea, $2::text, $3::timestamptz, $4::timestamptz, $5::text, $6::text WHERE EXISTS (SELECT 1 FROM gone)`,
+		append(sessionArgs(n), old[:])...)
+	if err != nil {
+		return insertError(err)
+	}
+	return affected(res, nil, "the session")
+}
+
+// DeleteSession implements [store.Sessions].
+func (s *Store) DeleteSession(ctx context.Context, h store.TokenHash) error {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM goauthgo_sessions WHERE token_hash = $1`, h[:]); err != nil {
+		return failure(err)
+	}
+	return nil
+}
+
+// DeleteAccountSessions implements [store.Sessions].
+func (s *Store) DeleteAccountSessions(ctx context.Context, accountID string, keep ...store.TokenHash) (int, error) {
+	var q strings.Builder
+	q.WriteString(`DELETE FROM goauthgo_sessions WHERE account_id = $1`)
+	args := []any{accountID}
+	for i, h := range keep {
+		q.WriteString(` AND token_hash <> $` + strconv.Itoa(i+2))
+		args = append(args, h[:])
+	}
+	return count(s.db.ExecContext(ctx, q.String(), args...))
+}
+
+// DeleteAllSessions implements [store.Sessions].
+func (s *Store) DeleteAllSessions(ctx context.Context) (int, error) {
+	return count(s.db.ExecContext(ctx, `DELETE FROM goauthgo_sessions`))
+}
+
+// DeleteSessionsBefore implements [store.Sessions].
+func (s *Store) DeleteSessionsBefore(ctx context.Context, idle, absolute time.Time) (int, error) {
+	return count(s.db.ExecContext(ctx,
+		`DELETE FROM goauthgo_sessions WHERE last_seen_at < $1 OR authenticated_at < $2`, idle.UTC(), absolute.UTC()))
+}
+
+// AccountSessions implements [store.Sessions].
+func (s *Store) AccountSessions(ctx context.Context, accountID string) ([]store.Session, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+sessionColumns+` FROM goauthgo_sessions
+		WHERE account_id = $1 ORDER BY authenticated_at, token_hash`, accountID)
+	if err != nil {
+		return nil, failure(err)
+	}
+	defer rows.Close()
+	var out []store.Session
+	for rows.Next() {
+		n, err := scanSession(rows)
+		if err != nil {
+			return nil, failure(err)
+		}
+		out = append(out, n)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, failure(err)
+	}
+	return out, nil
+}

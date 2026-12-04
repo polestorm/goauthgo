@@ -1,0 +1,98 @@
+package github.com/polestorm/goauthgo/session
+
+const (
+	CodeNone Code = "session-none"
+
+	CodeExpired Code = "session-expired"
+
+	CodeInvalid Code = "session-invalid"
+
+	CodeStore Code = "session-store-failure"
+)
+
+const (
+	DefaultCookieName = "__Host-session"
+
+	DefaultIdleTimeout = 30 * time.Minute
+
+	DefaultAbsoluteTimeout = 12 * time.Hour
+
+	DefaultTouchInterval = time.Minute
+)
+
+type Code string
+
+type Config struct {
+	Store store.Sessions
+
+	CookieName string
+
+	IdleTimeout time.Duration
+
+	AbsoluteTimeout time.Duration
+
+	TouchInterval time.Duration
+
+	Strict bool
+
+	Persistent bool
+
+	Now func() time.Time
+}
+
+type Error struct {
+	Code Code
+
+	Message string
+
+	Err error
+}
+
+type Manager struct {
+	// contains filtered or unexported fields
+}
+
+type Session struct {
+	AccountID string
+
+	Method string
+
+	Address string
+
+	AuthenticatedAt time.Time
+
+	LastSeenAt time.Time
+
+	ExpiresAt time.Time
+	// contains filtered or unexported fields
+}
+
+type Start struct {
+	AccountID string
+
+	Method string
+
+	Address string
+}
+
+func New(c Config) (*Manager, error)
+
+func (e *Error) Error() string
+
+func (e *Error) Unwrap() error
+
+func (m *Manager) End(ctx context.Context, w http.ResponseWriter, r *http.Request) error
+
+func (m *Manager) EndAccount(ctx context.Context, accountID string) (int, error)
+
+func (m *Manager) EndAll(ctx context.Context) (int, error)
+
+func (m *Manager) EndOthers(ctx context.Context, s *Session) (int, error)
+
+func (m *Manager) Load(ctx context.Context, r *http.Request) (*Session, error)
+
+func (m *Manager) Renew(ctx context.Context, w http.ResponseWriter, r *http.Request, method string) (*Session, error)
+
+func (m *Manager) Start(ctx context.Context, w http.ResponseWriter, r *http.Request, s Start) (*Session, error)
+
+func (m *Manager) Sweep(ctx context.Context) (int, error)

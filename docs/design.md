@@ -1,6 +1,6 @@
 # Projekt
 
-Stan: 2026-12-01. Istnieją `password` (haszowanie, weryfikacja, polityka, lista zakazanych, limit równoległości), `internal/argon2`
+Stan: 2026-12-04. Istnieją `password`, `store`, `memstore`, `sqlstore`, `storetest`, `session`, `internal/argon2`
 i `internal/blake2b`; reszta to plan.
 
 ## Pakiety
@@ -16,14 +16,18 @@ throttle     liczniki, opóźnienia, blokady
 totp         HOTP/TOTP, otpauth, kody zapasowe
 reset        tokeny jednorazowe
 event        kody zdarzeń, hak
-store        interfejsy magazynu; memstore (testy, demo); sqlstore (pytanie 2)
+store        rekordy i interfejsy magazynu, błędy ze stałymi kodami
+memstore     magazyn w pamięci (testy, demo)
+sqlstore     magazyn w PostgreSQL przez database/sql (ADR 0005)
+storetest    testy zgodności dla każdej implementacji magazynu
 internal/argon2, internal/blake2b   (ADR 0002)
 ```
 
 `flow` jest jedynym miejscem, które łączy pakiety; aplikacja może użyć `flow` albo złożyć własny przepływ z części.
 
 `cmd/demo` (aplikacja demonstracyjna), `internal/project` (testy całego repozytorium) i `internal/testkit` nie należą
-do biblioteki. `net/http` wolno importować tylko pakietom `httpauth`, `csrf` i `session` (`SAFE-001`).
+do biblioteki. `net/http` wolno importować tylko pakietom `httpauth`, `csrf` i `session`, `database/sql` tylko `sqlstore`,
+`testing` tylko `storetest` (`SAFE-001`).
 
 ## Zasady
 

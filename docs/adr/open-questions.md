@@ -5,7 +5,7 @@
    i RFC 7693 to ok. 400–600 linii, sprawdzalna wektorami i porównaniem z `x/crypto` jako czarną skrzynką; zasada „I”
    ROADIE przemawia za własną. Rekomendacja: własna, z `x/crypto` tylko w `tools/compare`. Decyzja właściciela przed
    etapem 0.
-2. **Magazyn.** Biblioteka definiuje interfejsy (`AccountStore`, `SessionStore`, `TokenStore`, `ThrottleStore`).
+2. ~~**Magazyn.**~~ Rozstrzygnięte 2026-12-04: ADR 0005 (`sqlstore` w bibliotece, zgodnie z rekomendacją). Biblioteka definiuje interfejsy (`AccountStore`, `SessionStore`, `TokenStore`, `ThrottleStore`).
    Czy dostarczamy implementację SQL na `database/sql` (biblioteka standardowa; sterownik i połączenie od wywołującego)
    z migracjami dla PostgreSQL? Rekomendacja: tak, w podpakiecie `sqlstore`, testowana na PostgreSQL 16–18 w osobnym
    module testów.
@@ -37,7 +37,7 @@ przeglądu”).
 10. **Dodatkowa operacja z tajnym kluczem („pieprz”).** NIST pkt 3.1.1.2 zaleca ją (SHOULD); ADR 0001 jej nie
     wymienia. Rekomendacja: opcja, klucz od wywołującego, poza v1, jeśli pierwszy odbiorca jej nie potrzebuje.
     Właściciel 2026-12-01: bez decyzji; nie blokuje etapów 1–3, wraca przy przeglądzie wymagań etapu 2.
-11. **Plik `htmx.min.js` w `cmd/demo`.** Aplikacja demonstracyjna ma działać bez sieci, więc HTMX (licencja 0BSD)
+11. ~~**Plik `htmx.min.js` w `cmd/demo`.**~~ Rozstrzygnięte 2026-12-04: ADR 0006 (pobierany, zgodnie z rekomendacją). Aplikacja demonstracyjna ma działać bez sieci, więc HTMX (licencja 0BSD)
     trzeba albo osadzić w repozytorium z wpisem w `NOTICE`, albo pobierać narzędziem `tools/fetch` i podawać ścieżką.
     Potrzebne od etapu 4. Rekomendacja: pobierać (`testdata/fetched/`), bo cudzego kodu nie trzymamy w repozytorium.
     Właściciel 2026-12-01: bez decyzji; wraca na początku etapu 4.

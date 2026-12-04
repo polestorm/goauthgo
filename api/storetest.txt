@@ -1,0 +1,3 @@
+package github.com/polestorm/goauthgo/storetest
+
+func Run(t *testing.T, open func(t *testing.T) store.Store)

@@ -39,6 +39,14 @@ Burnett w 2015 r.; warunków jego pierwotnej publikacji nie sprawdzaliśmy, opie
 i sortuje; test odtwarza plik ze źródła o sumie zapisanej w `testdata/sources.json`. To dane, nie kod: z SecLists
 nie bierzemy niczego poza tym plikiem.
 
+## Magazyn i sesje (etap 3)
+
+`session`, `store`, `memstore` i `sqlstore` są napisane z NIST SP 800-63B-4 pkt 5, ASVS V3.3 i V7, RFC 6265
+i dokumentacji PostgreSQL; kodu bibliotek sesji (gorilla/sessions, alexedwards/scs i podobnych) nie czytaliśmy.
+Moduł testów `tools/pgtest` używa jako zależności sterowników `github.com/jackc/pgx/v5` i `github.com/lib/pq` oraz
+`github.com/fergusstrange/embedded-postgres` (pobiera i uruchamia binarki PostgreSQL); są uruchamiane, a nie
+czytane, i nie są zależnościami biblioteki.
+
 ## Co wolno
 
 - uruchamiać `x/crypto/argon2`, `argon2` CLI i aplikacje TOTP jako czarną skrzynkę (`tools/compare`);

@@ -48,3 +48,35 @@ jobs:
       - name: race detector
         if: matrix.os == 'ubuntu-latest'
         run: go test -race -short ./...
+
+  # sqlstore na prawdziwym PostgreSQL (ADR 0005 pkt 3); osobny moduł tools/pgtest ze sterownikami
+  postgres:
+    strategy:
+      fail-fast: false
+      matrix:
+        postgres: ["16", "17", "18"]
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:${{ matrix.postgres }}
+        env:
+          POSTGRES_USER: goauthgo
+          POSTGRES_PASSWORD: goauthgo
+          POSTGRES_DB: goauthgo
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U goauthgo"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache-dependency-path: tools/pgtest/go.sum
+      - run: go -C tools/pgtest vet ./...
+      - run: go -C tools/pgtest test -race -v ./...
+        env:
+          GOAUTHGO_PG_DSN: postgres://goauthgo:goauthgo@localhost:5432/goauthgo?sslmode=disable

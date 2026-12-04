@@ -1,0 +1,110 @@
+package github.com/polestorm/goauthgo/store
+
+const (
+	CodeNotFound Code = "store-not-found"
+
+	CodeConflict Code = "store-conflict"
+
+	CodeInvalid Code = "store-invalid"
+
+	CodeFailure Code = "store-failure"
+)
+
+const (
+	StateActive AccountState = "active"
+
+	StateLocked AccountState = "locked"
+
+	StateDisabled AccountState = "disabled"
+)
+
+type Account struct {
+	ID string
+
+	Login string
+
+	PasswordHash string
+
+	State AccountState
+
+	MustChangePassword bool
+
+	CreatedAt time.Time
+
+	PasswordChangedAt time.Time
+}
+
+type AccountState string
+
+type Accounts interface {
+	CreateAccount(ctx context.Context, a Account) error
+
+	Account(ctx context.Context, id string) (Account, error)
+
+	AccountByLogin(ctx context.Context, login string) (Account, error)
+
+	SetPassword(ctx context.Context, id, hash string, mustChange bool, at time.Time) error
+
+	SetAccountState(ctx context.Context, id string, state AccountState) error
+
+	SetLogin(ctx context.Context, id, login string) error
+}
+
+type Code string
+
+type Error struct {
+	Code Code
+
+	Message string
+
+	Err error
+}
+
+type Session struct {
+	TokenHash TokenHash
+
+	AccountID string
+
+	AuthenticatedAt time.Time
+
+	LastSeenAt time.Time
+
+	Method string
+
+	Address string
+}
+
+type Sessions interface {
+	CreateSession(ctx context.Context, s Session) error
+
+	Session(ctx context.Context, h TokenHash) (Session, error)
+
+	TouchSession(ctx context.Context, h TokenHash, at time.Time) error
+
+	ReplaceSession(ctx context.Context, old TokenHash, s Session) error
+
+	DeleteSession(ctx context.Context, h TokenHash) error
+
+	DeleteAccountSessions(ctx context.Context, accountID string, keep ...TokenHash) (int, error)
+
+	DeleteAllSessions(ctx context.Context) (int, error)
+
+	DeleteSessionsBefore(ctx context.Context, idle, absolute time.Time) (int, error)
+
+	AccountSessions(ctx context.Context, accountID string) ([]Session, error)
+}
+
+type Store interface {
+	Accounts
+	Sessions
+}
+
+type TokenHash [32]byte
+
+func Fail(code Code, message string, cause error) *Error
+
+func (s AccountState) Valid() bool
+
+func (e *Error) Error() string
+
+func (e *Error) Unwrap() error

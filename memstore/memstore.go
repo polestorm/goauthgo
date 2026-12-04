@@ -1,0 +1,244 @@
+// Package memstore keeps accounts and sessions in memory. It is meant for tests and demonstrations: everything
+// is lost when the program stops, and nothing is shared between processes. Use
+// [github.com/polestorm/goauthgo/sqlstore] in production.
+package memstore
+
+import (
+	"context"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/polestorm/goauthgo/store"
+)
+
+// Store is an in-memory [store.Store]. A new Store is empty: it holds no accounts until the application creates
+// one. It is safe for concurrent use.
+type Store struct {
+	mu       sync.Mutex
+	accounts map[string]*store.Account // według ID
+	logins   map[string]string         // login → ID
+	sessions map[store.TokenHash]store.Session
+}
+
+var _ store.Store = (*Store)(nil)
+
+// New returns an empty Store.
+func New() *Store {
+	return &Store{
+		accounts: map[string]*store.Account{}, logins: map[string]string{},
+		sessions: map[store.TokenHash]store.Session{},
+	}
+}
+
+func notFound(what string) error { return store.Fail(store.CodeNotFound, what+" does not exist", nil) }
+
+// CreateAccount implements [store.Accounts].
+func (s *Store) CreateAccount(_ context.Context, a store.Account) error {
+	if a.ID == "" || a.Login == "" || !a.State.Valid() {
+		return store.Fail(store.CodeInvalid, "the account needs an ID, a login and a defined state", nil)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, taken := s.accounts[a.ID]; taken {
+		return store.Fail(store.CodeConflict, "the account ID is taken", nil)
+	}
+	if _, taken := s.logins[a.Login]; taken {
+		return store.Fail(store.CodeConflict, "the login is taken", nil)
+	}
+	s.accounts[a.ID] = &a
+	s.logins[a.Login] = a.ID
+	return nil
+}
+
+// Account implements [store.Accounts].
+func (s *Store) Account(_ context.Context, id string) (store.Account, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	a, ok := s.accounts[id]
+	if !ok {
+		return store.Account{}, notFound("the account")
+	}
+	return *a, nil
+}
+
+// AccountByLogin implements [store.Accounts].
+func (s *Store) AccountByLogin(_ context.Context, login string) (store.Account, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	id, ok := s.logins[login]
+	if !ok {
+		return store.Account{}, notFound("the account")
+	}
+	return *s.accounts[id], nil
+}
+
+// SetPassword implements [store.Accounts].
+func (s *Store) SetPassword(_ context.Context, id, hash string, mustChange bool, at time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	a, ok := s.accounts[id]
+	if !ok {
+		return notFound("the account")
+	}
+	a.PasswordHash, a.MustChangePassword, a.PasswordChangedAt = hash, mustChange, at
+	return nil
+}
+
+// SetAccountState implements [store.Accounts].
+func (s *Store) SetAccountState(_ context.Context, id string, state store.AccountState) error {
+	if !state.Valid() {
+		return store.Fail(store.CodeInvalid, "the state is not a defined one", nil)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	a, ok := s.accounts[id]
+	if !ok {
+		return notFound("the account")
+	}
+	a.State = state
+	return nil
+}
+
+// SetLogin implements [store.Accounts].
+func (s *Store) SetLogin(_ context.Context, id, login string) error {
+	if login == "" {
+		return store.Fail(store.CodeInvalid, "the login is empty", nil)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	a, ok := s.accounts[id]
+	if !ok {
+		return notFound("the account")
+	}
+	if owner, taken := s.logins[login]; taken && owner != id {
+		return store.Fail(store.CodeConflict, "the login is taken", nil)
+	}
+	delete(s.logins, a.Login)
+	a.Login = login
+	s.logins[login] = id
+	return nil
+}
+
+// CreateSession implements [store.Sessions].
+func (s *Store) CreateSession(_ context.Context, n store.Session) error {
+	if n.AccountID == "" {
+		return store.Fail(store.CodeInvalid, "the session needs an account ID", nil)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.insert(n)
+}
+
+func (s *Store) insert(n store.Session) error {
+	if _, ok := s.accounts[n.AccountID]; !ok {
+		return notFound("the account of the session")
+	}
+	if _, taken := s.sessions[n.TokenHash]; taken {
+		return store.Fail(store.CodeConflict, "the token hash is taken", nil)
+	}
+	s.sessions[n.TokenHash] = n
+	return nil
+}
+
+// Session implements [store.Sessions].
+func (s *Store) Session(_ context.Context, h store.TokenHash) (store.Session, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n, ok := s.sessions[h]
+	if !ok {
+		return store.Session{}, notFound("the session")
+	}
+	return n, nil
+}
+
+// TouchSession implements [store.Sessions].
+func (s *Store) TouchSession(_ context.Context, h store.TokenHash, at time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n, ok := s.sessions[h]
+	if !ok {
+		return notFound("the session")
+	}
+	n.LastSeenAt = at
+	s.sessions[h] = n
+	return nil
+}
+
+// ReplaceSession implements [store.Sessions].
+func (s *Store) ReplaceSession(_ context.Context, old store.TokenHash, n store.Session) error {
+	if n.AccountID == "" {
+		return store.Fail(store.CodeInvalid, "the session needs an account ID", nil)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	prev, ok := s.sessions[old]
+	if !ok {
+		return notFound("the session")
+	}
+	delete(s.sessions, old)
+	if err := s.insert(n); err != nil {
+		s.sessions[old] = prev
+		return err
+	}
+	return nil
+}
+
+// DeleteSession implements [store.Sessions].
+func (s *Store) DeleteSession(_ context.Context, h store.TokenHash) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.sessions, h)
+	return nil
+}
+
+func (s *Store) deleteWhere(match func(store.Session) bool) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := 0
+	for h, v := range s.sessions {
+		if match(v) {
+			delete(s.sessions, h)
+			n++
+		}
+	}
+	return n
+}
+
+// DeleteAccountSessions implements [store.Sessions].
+func (s *Store) DeleteAccountSessions(_ context.Context, accountID string, keep ...store.TokenHash) (int, error) {
+	return s.deleteWhere(func(v store.Session) bool {
+		return v.AccountID == accountID && !slices.Contains(keep, v.TokenHash)
+	}), nil
+}
+
+// DeleteAllSessions implements [store.Sessions].
+func (s *Store) DeleteAllSessions(context.Context) (int, error) {
+	return s.deleteWhere(func(store.Session) bool { return true }), nil
+}
+
+// DeleteSessionsBefore implements [store.Sessions].
+func (s *Store) DeleteSessionsBefore(_ context.Context, idle, absolute time.Time) (int, error) {
+	return s.deleteWhere(func(v store.Session) bool {
+		return v.LastSeenAt.Before(idle) || v.AuthenticatedAt.Before(absolute)
+	}), nil
+}
+
+// AccountSessions implements [store.Sessions].
+func (s *Store) AccountSessions(_ context.Context, accountID string) ([]store.Session, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []store.Session
+	for _, v := range s.sessions {
+		if v.AccountID == accountID {
+			out = append(out, v)
+		}
+	}
+	slices.SortFunc(out, func(a, b store.Session) int {
+		if c := a.AuthenticatedAt.Compare(b.AuthenticatedAt); c != 0 {
+			return c
+		}
+		return slices.Compare(a.TokenHash[:], b.TokenHash[:])
+	})
+	return out, nil
+}

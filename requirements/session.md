@@ -1,21 +1,28 @@
 # Wymagania: sesje
 
-Status: szkic
+Status: przyjęte
 
-Szkic z etapu 0 (2026-11-30); przegląd z RFC 6265 i 6265bis, NIST SP 800-63B-4 pkt 5 i ASVS V3.3 i V7 na początku
-etapu 3.
+Przyjęte w etapie 3 (2026-12-04) po przeglądzie z tekstem NIST SP 800-63B-4 pkt 5 i 2.2.3 oraz ASVS 5.0.0 V3.3
+i V7 (brzmienie sprawdzone 2026-12-04).
 
 | Id | Wymaganie |
 |---|---|
-| SES-001 | Token sesji ma 256 losowych bitów z `crypto/rand` i powstaje dla każdej sesji od nowa; magazyn dostaje wyłącznie jego skrót SHA-256. |
-| SES-002 | Ciasteczko sesji ma nazwę z przedrostkiem `__Host-`, atrybuty `Secure`, `HttpOnly`, `Path=/`, `SameSite=Lax` (opcja `Strict`), nie ma atrybutu `Domain` i zawiera tylko nieprzezroczysty token. Token trafia do klienta wyłącznie w nagłówku `Set-Cookie`. |
-| SES-003 | Sesja ma limit bezczynności (parametr konfiguracji) egzekwowany po stronie serwera; aktywność przesuwa go, a po jego upływie sesja jest zakończona. |
-| SES-004 | Sesja ma limit bezwzględny liczony od uwierzytelnienia; po jego upływie jest zakończona niezależnie od aktywności. |
-| SES-005 | Sesja powstaje wyłącznie w wyniku udanego uwierzytelnienia. Po zalogowaniu, ponownym uwierzytelnieniu i zmianie uprawnień klient dostaje nowy token, a poprzedni przestaje działać (ochrona przed utrwaleniem sesji). |
-| SES-006 | Wylogowanie unieważnia sesję w magazynie i każe przeglądarce usunąć ciasteczko; token przechwycony przed wylogowaniem nie daje dostępu. |
+| SES-001 | Token sesji ma 256 losowych bitów z `crypto/rand` i powstaje od nowa przy każdym rozpoczęciu i odnowieniu sesji; magazyn dostaje wyłącznie jego skrót SHA-256. Wartość ciasteczka, której biblioteka nie mogła wystawić (zła długość, znak spoza alfabetu, postać niekanoniczna), nie dociera do magazynu. |
+| SES-002 | Ciasteczko sesji ma nazwę z przedrostkiem `__Host-` (inna nazwa jest błędem konfiguracji), atrybuty `Secure`, `HttpOnly`, `Path=/`, `SameSite=Lax` (opcja `Strict`), nie ma atrybutu `Domain` i zawiera tylko nieprzezroczysty token. Token trafia do klienta wyłącznie w nagłówku `Set-Cookie`. Domyślnie ciasteczko nie ma terminu ważności (przeglądarka zapomina je przy zamknięciu, NIST pkt 5.1); opcja `Persistent` ustawia `Max-Age` na limit bezwzględny. |
+| SES-003 | Sesja ma limit bezczynności (parametr konfiguracji, domyślnie 30 minut) egzekwowany po stronie serwera przy każdym żądaniu; aktywność przesuwa go, a po jego upływie sesja jest zakończona i usunięta z magazynu. Aktywność jest zapisywana najwyżej raz na `TouchInterval` (domyślnie minuta albo dziesiąta część limitu), więc sesja może skończyć się o tyle wcześniej. |
+| SES-004 | Sesja ma limit bezwzględny (domyślnie 12 godzin) liczony od ostatniego uwierzytelnienia; po jego upływie jest zakończona niezależnie od aktywności. |
+| SES-005 | Sesja powstaje wyłącznie przez `Start`, wołane po udanym uwierzytelnieniu. Po zalogowaniu i po ponownym uwierzytelnieniu (`Renew`) klient dostaje nowy token, a poprzedni przestaje działać, także token podłożony przed logowaniem (ochrona przed utrwaleniem sesji). Ponowne uwierzytelnienie zaczyna oba limity od nowa. |
+| SES-006 | Wylogowanie unieważnia sesję w magazynie i każe przeglądarce usunąć ciasteczko; token skopiowany przed wylogowaniem nie daje dostępu. |
+| SES-008 | Można zakończyć wszystkie sesje wskazanego konta, wszystkie poza bieżącą i wszystkie sesje wszystkich kont (operacje dla administratora i dla aplikacji po zmianie składnika uwierzytelniania). |
+| SES-009 | Sesja zapisuje sposób uwierzytelnienia (np. `password`, `password+totp`) i jego czas tak, jak podał je wywołujący przy `Start`; zmienia je tylko `Renew`. Biblioteka sama nie podnosi zapisanego sposobu. |
+
+Status: szkic
+
+Szkice z etapu 0 (2026-11-30); należą do etapów z kontami, zdarzeniami i pomiarem wydajności (7 i 9).
+
+| Id | Wymaganie |
+|---|---|
 | SES-007 | Konto może wylistować swoje aktywne sesje (czas utworzenia, ostatnia aktywność, adres) oraz zakończyć wybraną, wszystkie albo wszystkie poza bieżącą. |
-| SES-008 | Administrator może zakończyć sesje wskazanego konta albo wszystkie sesje. |
-| SES-009 | Sesja zapisuje sposób uwierzytelnienia (np. `password`, `password+totp`) i jego czas; sposób zapisany w sesji nigdy nie jest silniejszy niż faktycznie sprawdzony. |
 | SES-010 | Limit równoległych sesji konta jest opcją; po jego osiągnięciu kończona jest najstarsza sesja albo logowanie jest odrzucane (wybór w konfiguracji). |
 | SES-011 | Po zmianie hasła i po zmianie ustawień TOTP wywołujący może jednym wywołaniem zakończyć wszystkie pozostałe sesje konta; po resecie hasła kończone są wszystkie. |
 | SES-012 | Każde żądanie weryfikuje token w magazynie po stronie serwera; sesja wygasła, zakończona albo należąca do konta nieaktywnego jest odrzucana, a wygaśnięcie emituje zdarzenie. |

@@ -22,17 +22,31 @@ const modulePath = "github.com/polestorm/goauthgo"
 
 // publicPackages to pakiety biblioteki z publicznym API; każdy ma wzorzec api/<pakiet>.txt. Nowy pakiet dopisuje
 // się tutaj w etapie, który go tworzy (docs/design.md, docs/roadmap.md).
-var publicPackages = []string{"password"}
+var publicPackages = []string{"memstore", "password", "session", "sqlstore", "store", "storetest"}
 
 // libraryPackages to wszystkie pakiety biblioteki (bez narzędzi testów i bez cmd/): ich importy pilnuje
 // TestNoIOImports.
-var libraryPackages = []string{"internal/argon2", "internal/blake2b", "password"}
+var libraryPackages = []string{
+	"internal/argon2", "internal/blake2b", "memstore", "password", "session", "sqlstore", "store", "storetest",
+}
 
 // moduleImports mówi, które pakiety modułu wolno importować każdemu pakietowi biblioteki: zależności idą tylko
 // w dół (docs/design.md), a flow jest jedynym pakietem, który łączy pozostałe.
 var moduleImports = map[string][]string{
 	"internal/argon2": {"internal/blake2b"},
 	"password":        {"internal/argon2"},
+	"memstore":        {"store"},
+	"sqlstore":        {"store"},
+	"storetest":       {"store"},
+	"session":         {"store"},
+}
+
+// packageImports to wyjątki od allowedImports dla pojedynczych pakietów: sqlstore dostaje od aplikacji otwarte
+// połączenie i sam żadnego nie otwiera (ADR 0005 pkt 1), a storetest jest zestawem testów dla implementacji
+// magazynu.
+var packageImports = map[string][]string{
+	"sqlstore":  {"database/sql"},
+	"storetest": {"testing"},
 }
 
 // httpPackages to pakiety, którym wolno importować net/http, bo obsługują żądania (SAFE-001): pośrednik, ochrona
@@ -144,7 +158,8 @@ func TestNoIOImports(t *testing.T) {
 					if !slices.Contains(moduleImports[pkg], own) {
 						t.Errorf("%s imports %s, which package %s may not import (moduleImports)", f, path, pkg)
 					}
-				} else if !allowedImports[path] && !(path == "net/http" && slices.Contains(httpPackages, pkg)) {
+				} else if !allowedImports[path] && !(path == "net/http" && slices.Contains(httpPackages, pkg)) &&
+					!slices.Contains(packageImports[pkg], path) {
 					t.Errorf("%s imports %s, which library code may not import", f, path)
 				}
 			}

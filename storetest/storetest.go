@@ -1,0 +1,356 @@
+// Package storetest checks an implementation of [store.Store] against the contract of the package store.
+//
+// The stores of this module pass it, and an application that writes its own store runs it in a test:
+//
+//	func TestStore(t *testing.T) {
+//		storetest.Run(t, func(t *testing.T) store.Store { return newEmptyStore(t) })
+//	}
+package storetest
+
+import (
+	"context"
+	"errors"
+	"strconv"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/polestorm/goauthgo/store"
+)
+
+// Run runs the conformance tests. It calls open once for every test; open returns a store that holds no accounts
+// and no sessions.
+func Run(t *testing.T, open func(t *testing.T) store.Store) {
+	for _, c := range []struct {
+		name string
+		run  func(*testing.T, store.Store)
+	}{
+		{"Empty", testEmpty},
+		{"Accounts", testAccounts},
+		{"AccountConflicts", testAccountConflicts},
+		{"Sessions", testSessions},
+		{"SessionDeletes", testSessionDeletes},
+		{"ReplaceSession", testReplaceSession},
+		{"Concurrent", testConcurrent},
+	} {
+		t.Run(c.name, func(t *testing.T) { c.run(t, open(t)) })
+	}
+}
+
+var ctx = context.Background()
+
+// base to chwila z dokładnością do mikrosekundy: tyle musi zachować każdy magazyn.
+var base = time.Date(2026, 12, 4, 10, 30, 15, 123456000, time.UTC)
+
+func code(err error) store.Code {
+	var e *store.Error
+	if errors.As(err, &e) {
+		return e.Code
+	}
+	if err != nil {
+		return "not a *store.Error"
+	}
+	return ""
+}
+
+func want(t *testing.T, what string, err error, c store.Code) {
+	t.Helper()
+	if got := code(err); got != c {
+		t.Errorf("%s: got %q (%v), want %q", what, got, err, c)
+	}
+}
+
+func hash(n int) store.TokenHash {
+	var h store.TokenHash
+	h[0], h[1], h[31] = byte(n), byte(n>>8), 0xa5
+	return h
+}
+
+func account(n int) store.Account {
+	id := strconv.Itoa(n)
+	return store.Account{ID: "account-" + id, Login: "user" + id + "@example.org", State: store.StateActive, CreatedAt: base}
+}
+
+func mustCreate(t *testing.T, s store.Store, n int) store.Account {
+	t.Helper()
+	a := account(n)
+	if err := s.CreateAccount(ctx, a); err != nil {
+		t.Fatalf("CreateAccount: %v", err)
+	}
+	return a
+}
+
+func sameAccount(a, b store.Account) bool {
+	return a.ID == b.ID && a.Login == b.Login && a.PasswordHash == b.PasswordHash && a.State == b.State &&
+		a.MustChangePassword == b.MustChangePassword && a.CreatedAt.Equal(b.CreatedAt) &&
+		a.PasswordChangedAt.Equal(b.PasswordChangedAt) && a.PasswordChangedAt.IsZero() == b.PasswordChangedAt.IsZero()
+}
+
+func sameSession(a, b store.Session) bool {
+	return a.TokenHash == b.TokenHash && a.AccountID == b.AccountID && a.Method == b.Method && a.Address == b.Address &&
+		a.AuthenticatedAt.Equal(b.AuthenticatedAt) && a.LastSeenAt.Equal(b.LastSeenAt)
+}
+
+// Nowy magazyn nie ma żadnego konta ani sesji: biblioteka nie tworzy kont domyślnych.
+func testEmpty(t *testing.T, s store.Store) {
+	for _, login := range []string{"admin", "root", "sa", "administrator", "admin@example.org", ""} {
+		_, err := s.AccountByLogin(ctx, login)
+		want(t, "AccountByLogin "+login, err, store.CodeNotFound)
+		_, err = s.Account(ctx, login)
+		want(t, "Account "+login, err, store.CodeNotFound)
+	}
+	if n, err := s.DeleteAllSessions(ctx); n != 0 || err != nil {
+		t.Errorf("DeleteAllSessions on an empty store: %d, %v", n, err)
+	}
+}
+
+func testAccounts(t *testing.T, s store.Store) {
+	a := mustCreate(t, s, 1)
+	got, err := s.Account(ctx, a.ID)
+	if err != nil || !sameAccount(got, a) {
+		t.Fatalf("Account: %+v, %v", got, err)
+	}
+	if !got.PasswordChangedAt.IsZero() {
+		t.Error("PasswordChangedAt of an account without a password is not the zero time")
+	}
+	got, err = s.AccountByLogin(ctx, a.Login)
+	if err != nil || !sameAccount(got, a) {
+		t.Fatalf("AccountByLogin: %+v, %v", got, err)
+	}
+	// login jest porównywany dokładnie: normalizacja należy do biblioteki, nie do magazynu
+	_, err = s.AccountByLogin(ctx, "USER1@example.org")
+	want(t, "AccountByLogin with another case", err, store.CodeNotFound)
+
+	a.PasswordHash, a.MustChangePassword, a.PasswordChangedAt = "$argon2id$v=19$m=32,t=1,p=1$c2FsdHNhbHQ$AAAAAAAAAAAAAAAAAAAAAA", true, base.Add(time.Hour)
+	want(t, "SetPassword", s.SetPassword(ctx, a.ID, a.PasswordHash, true, a.PasswordChangedAt), "")
+	a.State = store.StateLocked
+	want(t, "SetAccountState", s.SetAccountState(ctx, a.ID, store.StateLocked), "")
+	a.Login = "renamed@example.org"
+	want(t, "SetLogin", s.SetLogin(ctx, a.ID, a.Login), "")
+	want(t, "SetLogin to the same login", s.SetLogin(ctx, a.ID, a.Login), "")
+	got, err = s.Account(ctx, a.ID)
+	if err != nil || !sameAccount(got, a) {
+		t.Errorf("after the changes: %+v, %v; want %+v", got, err, a)
+	}
+	_, err = s.AccountByLogin(ctx, "user1@example.org")
+	want(t, "the old login", err, store.CodeNotFound)
+	if got, err = s.AccountByLogin(ctx, a.Login); err != nil || got.ID != a.ID {
+		t.Errorf("the new login: %+v, %v", got, err)
+	}
+	want(t, "SetPassword clears the flag", s.SetPassword(ctx, a.ID, "", false, base.Add(2*time.Hour)), "")
+	if got, _ = s.Account(ctx, a.ID); got.PasswordHash != "" || got.MustChangePassword {
+		t.Errorf("after clearing: %+v", got)
+	}
+
+	want(t, "SetPassword of a missing account", s.SetPassword(ctx, "missing", "x", false, base), store.CodeNotFound)
+	want(t, "SetAccountState of a missing account", s.SetAccountState(ctx, "missing", store.StateActive), store.CodeNotFound)
+	want(t, "SetLogin of a missing account", s.SetLogin(ctx, "missing", "x@example.org"), store.CodeNotFound)
+	want(t, "an undefined state", s.SetAccountState(ctx, a.ID, "deleted"), store.CodeInvalid)
+	want(t, "an empty login", s.SetLogin(ctx, a.ID, ""), store.CodeInvalid)
+}
+
+func testAccountConflicts(t *testing.T, s store.Store) {
+	a, b := mustCreate(t, s, 1), mustCreate(t, s, 2)
+	dup := account(3)
+	dup.ID = a.ID
+	want(t, "a taken ID", s.CreateAccount(ctx, dup), store.CodeConflict)
+	dup = account(3)
+	dup.Login = a.Login
+	want(t, "a taken login", s.CreateAccount(ctx, dup), store.CodeConflict)
+	want(t, "SetLogin to a taken login", s.SetLogin(ctx, b.ID, a.Login), store.CodeConflict)
+	// login konta zamkniętego pozostaje zajęty
+	want(t, "disable", s.SetAccountState(ctx, a.ID, store.StateDisabled), "")
+	want(t, "the login of a disabled account", s.CreateAccount(ctx, dup), store.CodeConflict)
+	want(t, "SetLogin to the login of a disabled account", s.SetLogin(ctx, b.ID, a.Login), store.CodeConflict)
+	if got, err := s.Account(ctx, b.ID); err != nil || got.Login != b.Login {
+		t.Errorf("a refused SetLogin changed the account: %+v, %v", got, err)
+	}
+	for name, bad := range map[string]store.Account{
+		"an empty ID":        {Login: "x@example.org", State: store.StateActive, CreatedAt: base},
+		"an empty login":     {ID: "account-x", State: store.StateActive, CreatedAt: base},
+		"an undefined state": {ID: "account-x", Login: "x@example.org", State: "deleted", CreatedAt: base},
+		"no state":           {ID: "account-x", Login: "x@example.org", CreatedAt: base},
+	} {
+		want(t, name, s.CreateAccount(ctx, bad), store.CodeInvalid)
+	}
+	_, err := s.Account(ctx, "account-x")
+	want(t, "a refused account was not stored", err, store.CodeNotFound)
+}
+
+func session(a store.Account, n int, at time.Time) store.Session {
+	return store.Session{TokenHash: hash(n), AccountID: a.ID, AuthenticatedAt: at, LastSeenAt: at, Method: "password", Address: "192.0.2.7"}
+}
+
+func testSessions(t *testing.T, s store.Store) {
+	a := mustCreate(t, s, 1)
+	n := session(a, 1, base)
+	want(t, "CreateSession", s.CreateSession(ctx, n), "")
+	got, err := s.Session(ctx, n.TokenHash)
+	if err != nil || !sameSession(got, n) {
+		t.Fatalf("Session: %+v, %v", got, err)
+	}
+	want(t, "a taken token hash", s.CreateSession(ctx, n), store.CodeConflict)
+	orphan := n
+	orphan.TokenHash, orphan.AccountID = hash(2), "missing"
+	want(t, "a session of a missing account", s.CreateSession(ctx, orphan), store.CodeNotFound)
+	orphan.AccountID = ""
+	want(t, "a session without an account", s.CreateSession(ctx, orphan), store.CodeInvalid)
+	_, err = s.Session(ctx, hash(2))
+	want(t, "a refused session was not stored", err, store.CodeNotFound)
+
+	n.LastSeenAt = base.Add(90 * time.Second)
+	want(t, "TouchSession", s.TouchSession(ctx, n.TokenHash, n.LastSeenAt), "")
+	if got, err = s.Session(ctx, n.TokenHash); err != nil || !sameSession(got, n) {
+		t.Errorf("after TouchSession: %+v, %v", got, err)
+	}
+	want(t, "TouchSession of a missing session", s.TouchSession(ctx, hash(9), base), store.CodeNotFound)
+
+	want(t, "DeleteSession", s.DeleteSession(ctx, n.TokenHash), "")
+	_, err = s.Session(ctx, n.TokenHash)
+	want(t, "a deleted session", err, store.CodeNotFound)
+	want(t, "DeleteSession twice", s.DeleteSession(ctx, n.TokenHash), "")
+	want(t, "TouchSession after DeleteSession", s.TouchSession(ctx, n.TokenHash, base), store.CodeNotFound)
+}
+
+func testSessionDeletes(t *testing.T, s store.Store) {
+	a, b := mustCreate(t, s, 1), mustCreate(t, s, 2)
+	// konto a: sesje 1, 2, 3 uwierzytelnione co godzinę; konto b: sesja 4
+	for i := 1; i <= 3; i++ {
+		want(t, "CreateSession", s.CreateSession(ctx, session(a, i, base.Add(time.Duration(3-i)*time.Hour))), "")
+	}
+	want(t, "CreateSession", s.CreateSession(ctx, session(b, 4, base)), "")
+	list, err := s.AccountSessions(ctx, a.ID)
+	if err != nil || len(list) != 3 || list[0].TokenHash != hash(3) || list[1].TokenHash != hash(2) || list[2].TokenHash != hash(1) {
+		t.Fatalf("AccountSessions, oldest authentication first: %+v, %v", list, err)
+	}
+	if list, err = s.AccountSessions(ctx, "missing"); err != nil || len(list) != 0 {
+		t.Errorf("AccountSessions of a missing account: %+v, %v", list, err)
+	}
+
+	// wszystkie poza bieżącą
+	if n, err := s.DeleteAccountSessions(ctx, a.ID, hash(2)); n != 2 || err != nil {
+		t.Errorf("DeleteAccountSessions keeping one: %d, %v", n, err)
+	}
+	if list, _ = s.AccountSessions(ctx, a.ID); len(list) != 1 || list[0].TokenHash != hash(2) {
+		t.Errorf("the kept session: %+v", list)
+	}
+	if _, err = s.Session(ctx, hash(4)); err != nil {
+		t.Errorf("the session of another account: %v", err)
+	}
+	// hasz sesji innego konta na liście zachowywanych niczego nie zmienia
+	if n, err := s.DeleteAccountSessions(ctx, a.ID, hash(4)); n != 1 || err != nil {
+		t.Errorf("DeleteAccountSessions: %d, %v", n, err)
+	}
+	if n, err := s.DeleteAccountSessions(ctx, a.ID); n != 0 || err != nil {
+		t.Errorf("DeleteAccountSessions with nothing left: %d, %v", n, err)
+	}
+
+	// sprzątanie: sesja 5 bezczynna, sesja 6 za stara, sesja 7 świeża; granice są wyłączne
+	idle, old, fresh := session(a, 5, base), session(a, 6, base.Add(-10*time.Hour)), session(a, 7, base)
+	old.LastSeenAt = base.Add(time.Hour)
+	fresh.LastSeenAt = base.Add(time.Hour)
+	for _, n := range []store.Session{idle, old, fresh} {
+		want(t, "CreateSession", s.CreateSession(ctx, n), "")
+	}
+	want(t, "touch 4", s.TouchSession(ctx, hash(4), base.Add(time.Hour)), "")
+	if n, err := s.DeleteSessionsBefore(ctx, base, base.Add(-10*time.Hour)); n != 0 || err != nil {
+		t.Errorf("DeleteSessionsBefore at the exact times: %d, %v", n, err)
+	}
+	if n, err := s.DeleteSessionsBefore(ctx, base.Add(time.Microsecond), base.Add(-10*time.Hour+time.Microsecond)); n != 2 || err != nil {
+		t.Errorf("DeleteSessionsBefore: %d, %v", n, err)
+	}
+	if _, err = s.Session(ctx, hash(7)); err != nil {
+		t.Errorf("the fresh session: %v", err)
+	}
+	if n, err := s.DeleteAllSessions(ctx); n != 2 || err != nil {
+		t.Errorf("DeleteAllSessions: %d, %v", n, err)
+	}
+	// konta zostają
+	if _, err = s.Account(ctx, a.ID); err != nil {
+		t.Errorf("the account after its sessions were deleted: %v", err)
+	}
+}
+
+func testReplaceSession(t *testing.T, s store.Store) {
+	a := mustCreate(t, s, 1)
+	old := session(a, 1, base)
+	want(t, "CreateSession", s.CreateSession(ctx, old), "")
+	next := session(a, 2, base.Add(time.Hour))
+	next.Method = "password+totp"
+	want(t, "ReplaceSession", s.ReplaceSession(ctx, old.TokenHash, next), "")
+	_, err := s.Session(ctx, old.TokenHash)
+	want(t, "the replaced session", err, store.CodeNotFound)
+	if got, err := s.Session(ctx, next.TokenHash); err != nil || !sameSession(got, next) {
+		t.Errorf("the new session: %+v, %v", got, err)
+	}
+	// stary token nie działa drugi raz i niczego nie zapisuje
+	third := session(a, 3, base)
+	want(t, "ReplaceSession of a session that is gone", s.ReplaceSession(ctx, old.TokenHash, third), store.CodeNotFound)
+	_, err = s.Session(ctx, third.TokenHash)
+	want(t, "nothing stored by a refused replacement", err, store.CodeNotFound)
+	// zamiana na zajęty hasz: odmowa, a stara sesja zostaje
+	want(t, "CreateSession", s.CreateSession(ctx, third), "")
+	clash := session(a, 3, base)
+	want(t, "ReplaceSession onto a taken hash", s.ReplaceSession(ctx, next.TokenHash, clash), store.CodeConflict)
+	if _, err = s.Session(ctx, next.TokenHash); err != nil {
+		t.Errorf("the session survives a refused replacement: %v", err)
+	}
+	if list, _ := s.AccountSessions(ctx, a.ID); len(list) != 2 {
+		t.Errorf("%d sessions, want 2", len(list))
+	}
+}
+
+// Operacje są atomowe także przy równoczesnych wywołaniach: jeden login dostaje jedno konto, jedna sesja jedną
+// zamianę.
+func testConcurrent(t *testing.T, s store.Store) {
+	const workers = 16
+	race := func(op func(i int) error) (ok int, codes map[store.Code]int) {
+		codes = map[store.Code]int{}
+		var mu sync.Mutex
+		var wg sync.WaitGroup
+		start := make(chan struct{})
+		for i := 0; i < workers; i++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				<-start
+				err := op(i)
+				mu.Lock()
+				defer mu.Unlock()
+				if err == nil {
+					ok++
+				} else {
+					codes[code(err)]++
+				}
+			}()
+		}
+		close(start)
+		wg.Wait()
+		return ok, codes
+	}
+
+	ok, codes := race(func(i int) error {
+		a := account(100 + i)
+		a.Login = "shared@example.org"
+		return s.CreateAccount(ctx, a)
+	})
+	if ok != 1 || codes[store.CodeConflict] != workers-1 {
+		t.Errorf("CreateAccount with one login: %d succeeded, refusals %v", ok, codes)
+	}
+
+	a, b := mustCreate(t, s, 1), mustCreate(t, s, 2)
+	_ = b
+	ok, codes = race(func(i int) error { return s.SetLogin(ctx, account(100+i).ID, "wanted@example.org") })
+	if ok > 1 || ok+codes[store.CodeConflict]+codes[store.CodeNotFound] != workers {
+		t.Errorf("SetLogin to one login: %d succeeded, refusals %v", ok, codes)
+	}
+
+	want(t, "CreateSession", s.CreateSession(ctx, session(a, 1, base)), "")
+	ok, codes = race(func(i int) error { return s.ReplaceSession(ctx, hash(1), session(a, 10+i, base)) })
+	if ok != 1 || codes[store.CodeNotFound] != workers-1 {
+		t.Errorf("ReplaceSession of one session: %d succeeded, refusals %v", ok, codes)
+	}
+	if list, err := s.AccountSessions(ctx, a.ID); err != nil || len(list) != 1 {
+		t.Errorf("after the race: %d sessions, %v", len(list), err)
+	}
+}

@@ -4,10 +4,12 @@ Authentication for server-rendered Go web applications with local accounts: pass
 CSRF protection, throttling and lockout, TOTP, password reset and re-authentication before an electronic signature.
 Written from NIST SP 800-63B, the OWASP ASVS and the RFCs. No cgo, no dependencies outside the Go standard library.
 
-**Status: stage 2 of 9 done (2026-12-01). The package `password` hashes and verifies passwords with Argon2id,
-checks new passwords against a policy and a list of common passwords, and limits concurrent hashing; sessions, CSRF
-protection, throttling, TOTP and the rest are not written yet.** Do not use it in production: the parameters are
-not calibrated yet and nothing but the package `password` exists.
+**Status: stage 3 of 9 done (2026-12-04). The package `password` hashes and verifies passwords with Argon2id,
+checks new passwords against a policy and a list of common passwords, and limits concurrent hashing. The package
+`session` issues and checks session cookies, and `sqlstore` keeps accounts and sessions in PostgreSQL. CSRF
+protection, throttling, TOTP, password reset and the login flow that ties the parts together are not written
+yet.** Do not use it in production: the parts are not assembled into a login flow and the Argon2id parameters are
+not calibrated.
 
 ```go
 hasher, err := password.NewHasher(password.Config{}) // one per application; limits concurrent hashing
@@ -29,6 +31,25 @@ about the kinds of characters, and the whole password compared with a block list
 10,000 most frequent passwords of at least 8 characters from a public collection
 ([source and licence](NOTICE)); the application can replace or extend it and can add its own set of breached
 passwords. The library never sends a password anywhere.
+
+Sessions follow NIST SP 800-63B-4 section 5 and the OWASP ASVS chapter 7:
+
+```go
+db, _ := sql.Open("pgx", dsn)   // the application brings the driver; the module itself has no dependencies
+st := sqlstore.New(db)
+err = st.Migrate(ctx)           // tables goauthgo_*
+sessions, err := session.New(session.Config{Store: st})
+
+s, err := sessions.Start(ctx, w, r, session.Start{AccountID: id, Method: "password"}) // after authentication
+s, err = sessions.Load(ctx, r)   // at every request: nil, or *session.Error with session-none or session-expired
+err = sessions.End(ctx, w, r)    // sign-out
+```
+
+The token is 256 random bits; the database holds only its SHA-256 hash. The cookie is `__Host-session` with
+`Secure`, `HttpOnly` and `SameSite=Lax`. A session ends after 30 minutes without activity or 12 hours after
+sign-in (both configurable), checked on the server at every request. `sqlstore` is tested with PostgreSQL 16, 17
+and 18; other databases need their own implementation of the interfaces in `store`, which the tests in
+`storetest` check.
 
 Argon2id and BLAKE2b are written in this module from RFC 9106 and RFC 7693. They pass every test vector of both
 documents, and Argon2id gives the same output as `golang.org/x/crypto/argon2` v0.59.0 on 100,000 random inputs

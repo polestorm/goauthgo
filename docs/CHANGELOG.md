@@ -22,3 +22,9 @@ Każdy wpis: wersja, data, klasa wpływu (format danych / zachowanie / dokumenta
   `hasher-busy`); plik `password/common.txt` i narzędzie `tools/pwlist`. Klasa: zachowanie. `Hash` odrzuca teraz
   hasło dłuższe niż 1024 bajty (`password-too-long`); `Verify` nie ma granicy. Dotknięte wymagania: `PWD-004`,
   `PWD-005`, `PWD-006`, `PWD-008`, `PWD-011` (przyjęte), `PWD-015` (nowy szkic).
+- 2026-12-04: ADR 0005 (`sqlstore` dla PostgreSQL w bibliotece, testy zgodności magazynu).
+- 2026-12-04: etap 3. Nowe pakiety publiczne `store`, `memstore`, `sqlstore`, `storetest`, `session` (wzorce
+  w `api/`), dwanaście nowych kodów (`store-…`, `session-…`), moduł testów `tools/pgtest`. Klasa: format danych
+  (tabele `goauthgo_accounts`, `goauthgo_sessions`, `goauthgo_schema`, wersja układu 1; ciasteczko
+  `__Host-session` z tokenem 43 znaków Base64 URL) i zachowanie. Dotknięte wymagania: `SES-001`–`SES-006`,
+  `SES-008`, `SES-009`, `ACC-007`, `STO-001`–`STO-004` (przyjęte).

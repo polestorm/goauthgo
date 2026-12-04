@@ -1,0 +1,38 @@
+package sqlstore
+
+// migrations to kolejne wersje układu tabel. Wpisu raz wydanego nie zmieniamy: zmiana układu to nowy wpis na końcu
+// (ADR 0005 pkt 4). Tabela goauthgo_schema zapisuje, które wersje baza już ma.
+var migrations = []string{
+	// 1: konta i sesje (etap 3)
+	`CREATE TABLE goauthgo_accounts (
+	id                   text PRIMARY KEY CHECK (id <> ''),
+	login                text NOT NULL UNIQUE CHECK (login <> ''),
+	password_hash        text NOT NULL,
+	state                text NOT NULL CHECK (state IN ('active', 'locked', 'disabled')),
+	must_change_password boolean NOT NULL,
+	created_at           timestamptz NOT NULL,
+	password_changed_at  timestamptz
+);
+CREATE TABLE goauthgo_sessions (
+	token_hash       bytea PRIMARY KEY CHECK (octet_length(token_hash) = 32),
+	account_id       text NOT NULL REFERENCES goauthgo_accounts (id),
+	authenticated_at timestamptz NOT NULL,
+	last_seen_at     timestamptz NOT NULL,
+	method           text NOT NULL,
+	address          text NOT NULL
+);
+CREATE INDEX goauthgo_sessions_account ON goauthgo_sessions (account_id);
+CREATE INDEX goauthgo_sessions_last_seen ON goauthgo_sessions (last_seen_at);`,
+}
+
+// Schema returns the SQL statements that create the tables, one string for each version of the schema, in
+// order. [Store.Migrate] runs them; an application that manages its database schema with its own tool runs them
+// there instead and records the versions in the table goauthgo_schema as Migrate does.
+func Schema() []string {
+	return append([]string(nil), migrations...)
+}
+
+const schemaTable = `CREATE TABLE IF NOT EXISTS goauthgo_schema (
+	version    integer PRIMARY KEY,
+	applied_at timestamptz NOT NULL DEFAULT now()
+)`

@@ -1,5 +1,13 @@
 # Wymagania: konta
 
+Status: przyjęte
+
+Przyjęte w etapie 3 (2026-12-04), z magazynem.
+
+| Id | Wymaganie |
+|---|---|
+| ACC-007 | Biblioteka nie tworzy żadnego konta sama: nowy magazyn (w pamięci i w bazie po migracji) jest pusty, bez kont domyślnych. |
+
 Status: szkic
 
 Szkic z etapu 0 (2026-11-30); przegląd z ADR 0015 QMS.Studio i tekstem norm na początku etapu 3 (magazyn) i 7.
@@ -12,4 +20,3 @@ Szkic z etapu 0 (2026-11-30); przegląd z ADR 0015 QMS.Studio i tekstem norm na 
 | ACC-004 | Zmiana adresu e-mail nie zmienia identyfikatora konta ani jego historii; wymaga świeżego ponownego uwierzytelnienia i emituje zdarzenie ze starym i nowym adresem. |
 | ACC-005 | Adres dezaktywowanego konta pozostaje zajęty. Przypisanie go innemu kontu jest osobną, jawną operacją administratora, która emituje zdarzenie z oboma identyfikatorami kont. |
 | ACC-006 | Dezaktywacja i blokada konta kończą wszystkie jego sesje i unieważniają tokeny resetu. |
-| ACC-007 | Biblioteka nie tworzy żadnego konta sama: magazyn bez wywołania operacji utworzenia konta jest pusty (brak kont domyślnych). |

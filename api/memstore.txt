@@ -1,0 +1,37 @@
+package github.com/polestorm/goauthgo/memstore
+
+type Store struct {
+	// contains filtered or unexported fields
+}
+
+func New() *Store
+
+func (s *Store) Account(_ context.Context, id string) (store.Account, error)
+
+func (s *Store) AccountByLogin(_ context.Context, login string) (store.Account, error)
+
+func (s *Store) AccountSessions(_ context.Context, accountID string) ([]store.Session, error)
+
+func (s *Store) CreateAccount(_ context.Context, a store.Account) error
+
+func (s *Store) CreateSession(_ context.Context, n store.Session) error
+
+func (s *Store) DeleteAccountSessions(_ context.Context, accountID string, keep ...store.TokenHash) (int, error)
+
+func (s *Store) DeleteAllSessions(context.Context) (int, error)
+
+func (s *Store) DeleteSession(_ context.Context, h store.TokenHash) error
+
+func (s *Store) DeleteSessionsBefore(_ context.Context, idle, absolute time.Time) (int, error)
+
+func (s *Store) ReplaceSession(_ context.Context, old store.TokenHash, n store.Session) error
+
+func (s *Store) Session(_ context.Context, h store.TokenHash) (store.Session, error)
+
+func (s *Store) SetAccountState(_ context.Context, id string, state store.AccountState) error
+
+func (s *Store) SetLogin(_ context.Context, id, login string) error
+
+func (s *Store) SetPassword(_ context.Context, id, hash string, mustChange bool, at time.Time) error
+
+func (s *Store) TouchSession(_ context.Context, h store.TokenHash, at time.Time) error

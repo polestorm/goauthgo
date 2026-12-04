@@ -7,7 +7,7 @@ Szacunki z 2026-11-30, w godzinach pracy z asystentem; do potwierdzenia razem z 
 | 0 | infrastruktura: `tools/fetch` (wektory RFC, lista haseł), mapa ASVS/NIST/Part 11 → wymagania (`requirements/standards.md`), test pokrycia, szkielet fuzzingu, `cmd/demo`, wzorzec API | 4–6 h | zrobiony 2026-11-30, poza listą haseł (pytanie 5) |
 | 1 | Argon2id i BLAKE2b (pytanie 1), format PHC, zgodność z `gopasshashgo`, `tools/compare` z `x/crypto` | 6–9 h | zrobiony 2026-12-01 |
 | 2 | polityka haseł, lista zakazanych, przehaszowanie, ograniczenie równoległości | 4–6 h | zrobiony 2026-12-01 |
-| 3 | sesje, ciasteczka, magazyn (interfejsy, `memstore`, `sqlstore` według pytania 2) | 6–9 h | — |
+| 3 | sesje, ciasteczka, magazyn (interfejsy, `memstore`, `sqlstore` według ADR 0005) | 6–9 h | zrobiony 2026-12-04 |
 | 4 | CSRF i pośrednik `httpauth` (HTMX) | 3–5 h | — |
 | 5 | ograniczanie prób, blokady, brak wyliczania kont | 4–6 h | — |
 | 6 | TOTP i kody zapasowe | 4–6 h | — |
@@ -15,6 +15,24 @@ Szacunki z 2026-11-30, w godzinach pracy z asystentem; do potwierdzenia razem z 
 | 8 | ponowne uwierzytelnienie i adapter `gosigngo` | 2–3 h | — |
 | 9 | utwardzanie i odbiór: katalog ataków, ZAP, fuzzing, kalibracja Argon2id, pakiet dowodów | 5–8 h | — |
 | | **razem** | **42–64 h** | |
+
+## Etap 3: co powstało (2026-12-04)
+
+- `store`: rekordy konta i sesji, interfejsy `Accounts` i `Sessions`, błędy ze stałymi kodami. Kont się nie
+  usuwa; sesja jest zapisana pod skrótem SHA-256 tokenu.
+- `memstore` (pamięć, do testów i demo), `sqlstore` (PostgreSQL przez `database/sql`, migracje, tabele
+  `goauthgo_*`) i `storetest`: wspólne testy zgodności, także na równoczesne wywołania (ADR 0005).
+- `tools/pgtest`: osobny moduł, który uruchamia `storetest` i testy migracji na prawdziwym PostgreSQL 16, 17 i 18
+  ze sterownikami pgx i lib/pq. Lokalnie pobiera i startuje PostgreSQL w `out/pgtest`; w CI łączy się z kontenerem.
+- `session`: token 256 bitów, ciasteczko `__Host-` (`Secure`, `HttpOnly`, `SameSite`), limit bezczynności
+  i bezwzględny egzekwowane na serwerze, nowy token po zalogowaniu i ponownym uwierzytelnieniu, wylogowanie,
+  kończenie sesji konta i wszystkich sesji, sprzątanie wygasłych; `FuzzParseCookie`.
+- Przyjęte wymagania: `SES-001`–`SES-006`, `SES-008`, `SES-009`, `ACC-007`, `STO-001`–`STO-004`.
+- Czego nie ma: listy sesji konta z zakończeniem wybranej (`SES-007`), limitu równoległych sesji (`SES-010`),
+  odrzucania sesji konta nieaktywnego i zdarzeń (`SES-012`, etap 7), pomiaru `SES-013` (etap 9), logiki kont
+  (normalizacja identyfikatora logowania, stany; etap 7), przepływu logowania z przehaszowaniem (`PWD-015`).
+  Magazyn dostanie liczniki prób, TOTP i tokeny resetu w etapach 5–7. Kampanii fuzzingu `FuzzParseCookie` jeszcze
+  nie było (lokalny przebieg sprawdzający 45 s, 2 procesy, bez znalezisk; nie liczy się do K5).
 
 ## Etap 2: co powstało (2026-12-01)
 

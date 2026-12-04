@@ -7,9 +7,10 @@ Każde wymaganie ma identyfikator `PREFIKS-nnn`. Testy odwołują się do nich p
 |---|---|---|---|---|
 | `STD` | `standards.md` | mapa ASVS 5.0.0, NIST SP 800-63B-4, Part 11 §11.300, Aneks 11 pkt 12 → wymagania albo obowiązki wywołującego (`CR-nnn` w `docs/caller-responsibilities.md`) | 0 | szkic |
 | `API` | `api.md` | pokrycie wymagań i norm, brak zależności, wzorzec API, kody błędów, dokumentacja | 0, 1 | przyjęte |
-| `ACC` | `account.md` | konta, identyfikatory, stany, ponowne przypisanie | 3, 7 | szkic |
+| `ACC` | `account.md` | konta, identyfikatory, stany, ponowne przypisanie | 3, 7 | ACC-007 przyjęte, reszta szkic |
 | `PWD` | `password.md` | Argon2id, PHC, polityka, migracja | 1, 2, 3, 9 | PWD-001–008 i PWD-011 przyjęte, reszta szkic |
-| `SES` | `session.md` | sesje, ciasteczka, limity czasu | 3 | szkic |
+| `SES` | `session.md` | sesje, ciasteczka, limity czasu | 3, 7, 9 | SES-001–006, SES-008, SES-009 przyjęte, reszta szkic |
+| `STO` | `store.md` | kontrakt magazynu, `sqlstore`, migracje | 3 | przyjęte |
 | `CSRF` | `csrf.md` | ochrona przed CSRF, HTMX | 4 | szkic |
 | `THR` | `throttle.md` | ograniczanie prób, blokady, wyliczanie kont | 5 | szkic |
 | `MFA` | `totp.md` | TOTP, kody zapasowe | 6 | szkic |

@@ -1,6 +1,6 @@
 # Error and result codes
 
-Status: 2026-12-01, stage 2: package `password`.
+Status: 2026-12-04, stage 3: packages `password`, `store` and `session`.
 
 Every error and every result of an operation carries a fixed code that the caller can translate. Messages are in
 English and never contain a password, a code, a token or a secret. The test `TestErrorCatalog` keeps this table equal
@@ -19,3 +19,11 @@ to the code: every `Code…` constant has a row, every row has a constant, and e
 | `password-common` | `password.CodeCommon` | The new password is on the list of common passwords. |
 | `password-breached` | `password.CodeBreached` | The new password is in the set of breached passwords supplied by the application. |
 | `hasher-busy` | `password.CodeBusy` | Too many passwords are being hashed at the same time; nothing was hashed. Answer with HTTP 503 and let the user try again. |
+| `store-not-found` | `store.CodeNotFound` | The record, or a record it refers to, does not exist. |
+| `store-conflict` | `store.CodeConflict` | A record with the same identifier, login or token hash already exists. |
+| `store-invalid` | `store.CodeInvalid` | The record cannot be stored as given, for example its identifier is empty. |
+| `store-failure` | `store.CodeFailure` | The store could not do the operation; the error wraps the cause, such as a database error. |
+| `session-none` | `session.CodeNone` | The request carries no session: no cookie, a malformed one, or a token the store does not know. Ask the user to sign in. |
+| `session-expired` | `session.CodeExpired` | The session passed its inactivity limit or its absolute limit and has been ended. Ask the user to sign in again. |
+| `session-invalid` | `session.CodeInvalid` | The configuration or the arguments are not usable. |
+| `session-store-failure` | `session.CodeStore` | The store failed; the error wraps its error. Treat the request as not signed in and answer with HTTP 503. |

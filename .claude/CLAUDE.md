@@ -7,11 +7,11 @@ podpisem elektronicznym, zdarzenia bezpieczeństwa dla ścieżki audytu. Projekt
 Reguły wspólne rodziny go*go są w `~/.claude/CLAUDE.md` (sekcja „Układ repozytoriów go*go” i następne) i nie są tu
 powtarzane. Ten plik podaje to, co własne dla projektu.
 
-**Stan 2026-12-01: etapy 0–2 zrobione (narzędzia, mapa norm, `password` z własnym Argon2id i BLAKE2b, polityką,
-listą haseł popularnych i limitem równoległości, `tools/compare`, `tools/pwlist`); kampania fuzzingu `FuzzParsePHC`
-(commit `aa44f34`) zlecona na M6, wynik do zaimportowania po 2026-12-03.**
-ADR 0001 jest propozycją do potwierdzenia przez właściciela; ADR 0003 (2026-12-01) rozstrzyga pytania 7–9, ADR 0004 pytania 5 i 12; pytania
-10 i 11 zostają otwarte. Zacznij od
+**Stan 2026-12-04: etapy 0–3 zrobione (narzędzia, mapa norm, `password`, `store`, `memstore`, `sqlstore`,
+`storetest`, `session`, `tools/compare`, `tools/pwlist`, `tools/pgtest`); kampania `FuzzParsePHC` na commicie
+`aa44f34` zakończona bez znalezisk (25 h, M6), `FuzzParseCookie` kampanii jeszcze nie miał.**
+ADR 0001 jest propozycją do potwierdzenia przez właściciela; ADR 0003 (2026-12-01) rozstrzyga pytania 7–9, ADR 0004 pytania 5 i 12,
+ADR 0005 pytanie 2, ADR 0006 pytanie 11; pytanie 10 (pieprz) zostaje otwarte. Zacznij od
 `README.md`, potem `docs/adr/0001-scope-and-acceptance.md`, `docs/design.md`, `docs/roadmap.md`,
 `docs/provenance.md` i `docs/adr/open-questions.md`.
 
@@ -50,10 +50,14 @@ ADR 0001 jest propozycją do potwierdzenia przez właściciela; ADR 0003 (2026-1
 
 ## Jak pracujemy
 
-- etapy z `docs/roadmap.md`; **następny krok: etap 3** (sesje, ciasteczka, magazyn), zaczynany od przeglądu
-  szkiców `SES-*` i `ACC-*` z NIST SP 800-63B-4 pkt 5 i ASVS V7; wymaga pytania 2 (magazyn: czy `sqlstore`);
+- etapy z `docs/roadmap.md`; **następny krok: etap 4** (CSRF i pośrednik `httpauth` z HTMX), zaczynany od
+  przeglądu szkiców `CSRF-*` z NIST pkt 5.1 i ASVS; `htmx.min.js` pobiera `tools/fetch` (ADR 0006);
+  każdy etap, który dodaje dane do magazynu, dodaje interfejs w `store`, przypadki w `storetest`, implementację
+  w `memstore` i `sqlstore` oraz migrację (ADR 0005);
 - przed testami: `go -C tools/fetch run . -root ../..` (bez pobranych danych testy wektorów i `TestStandardsCoverage`
   kończą się błędem); po zmianie Argon2id: `go -C tools/compare run . -n 100000`;
+  po zmianie `store`, `sqlstore` albo `storetest`: `go -C tools/pgtest test ./...` (pobiera PostgreSQL do
+  `out/pgtest`; wersja przez `GOAUTHGO_PG_VERSION=16|17|18`);
   po zmianie źródła listy haseł: `go -C tools/pwlist run . -root ../..`;
 - najpierw test (wektor, wymaganie ASVS, scenariusz ataku), potem kod;
 - repozytorium `github.com/polestorm/goauthgo` (prywatne, założone 2026-12-01); commit i push tylko na prośbę.
