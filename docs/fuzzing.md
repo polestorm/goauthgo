@@ -6,7 +6,8 @@ przebieg dopisuje tu jeden wiersz. Stan z 2026-12-04: pierwsza kampania
 `FuzzParsePHC` (25 h zegarowych, 6 procesów, stacja M6, commit `aa44f34`, 29 mld wykonań) skończyła się bez
 znalezisk; wiersz jest w tabeli „Przebiegi”. Pakiet `password` zmienił się potem w etapie 2 (parser PHC bez zmian),
 więc o zaliczeniu do K5 zdecyduje porównanie kodu z kandydatem do wydania. `FuzzParseCookie` (etap 3) przeszedł
-lokalny przebieg sprawdzający (45 s, `-parallel 2`, bez znalezisk); kampanii nie miał.
+lokalny przebieg sprawdzający (45 s, `-parallel 2`, bez znalezisk). Kampanię obu fuzzerów na commicie `b599f27`
+zlecono 2026-12-04 na M5 Pro (kolejka): każdy fuzzer 6 procesów przez 4 h, czyli 24 h rdzenia.
 
 ## Gdzie wolno uruchamiać
 
@@ -24,6 +25,15 @@ Lokalnie zawsze wolno: `go test` z wejściami regresji (bez `-fuzz`) oraz krótk
 (≤ 2 min, `-parallel 2`).
 
 ## Narzędzie
+
+Od 2026-12-04 zadania dla stacji M5 Pro i M6 składa wspólny skrypt rodziny (`fuzzboard/mkjob.sh`, reguły
+w `~/.claude/CLAUDE.md`): źródła z `git archive`, binarki budowane na stacji z `-fuzz=Fuzz`, czas liczony
+w godzinach rdzenia (procesy × czas zegarowy), osobno dla każdego fuzzera. `tools/fuzz` zostaje do listy fuzzerów,
+krótkich przebiegów lokalnych, paczki dla Synology (bez Go na miejscu) i dopisywania wierszy dziennika.
+
+```sh
+sh ~/Documents/Projects/fuzzboard/mkjob.sh <katalog> m5-pro goauthgo 6 240 password:FuzzParsePHC session:FuzzParseCookie
+```
 
 ```sh
 go -C tools/fuzz run . -root ../.. -list                       # fuzzery znalezione w module
