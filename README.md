@@ -4,12 +4,13 @@ Authentication for server-rendered Go web applications with local accounts: pass
 CSRF protection, throttling and lockout, TOTP, password reset and re-authentication before an electronic signature.
 Written from NIST SP 800-63B, the OWASP ASVS and the RFCs. No cgo, no dependencies outside the Go standard library.
 
-**Status: stage 4 of 9 done (2026-12-04). The package `password` hashes and verifies passwords with Argon2id,
+**Status: stage 5 of 9 done (2026-12-07). The package `password` hashes and verifies passwords with Argon2id,
 checks new passwords against a policy and a list of common passwords, and limits concurrent hashing. The package
 `session` issues and checks session cookies, `sqlstore` keeps accounts and sessions in PostgreSQL, and `csrf`
 with the middleware `httpauth` refuse forged requests and guard the pages of signed-in users, also for HTMX.
-Throttling, TOTP, password reset and the login flow that ties the parts together are not written yet.** Do not use it in production: the parts are not assembled into a login flow and the Argon2id parameters are
-not calibrated.
+`throttle` limits failed attempts and `flow.Login` ties the parts into one sign-in operation. TOTP, password
+reset, account management and security events are not written yet.** Do not use it in production: there are no security events for an audit trail yet and the Argon2id parameters
+are not calibrated.
 
 ```go
 hasher, err := password.NewHasher(password.Config{}) // one per application; limits concurrent hashing
@@ -64,6 +65,20 @@ or, within a session, lacks the CSRF token of that session in a form field or in
 request made by HTMX without a valid session gets `HX-Redirect` to the sign-in page. Known limits: the sign-in
 form itself has no token and relies on the origin check, and multipart forms must send the token in the header.
 `cmd/demo` shows all of it in a small application.
+
+Signing in is one call that applies the limits on failed attempts, verifies the password and starts the session:
+
+```go
+s, err := f.Login(ctx, w, r, login, pw) // flow.Flow; *flow.Error with login-failed, login-wait, login-locked, ...
+```
+
+After three free attempts every further failure on a login makes the next try wait, from 30 seconds doubling up
+to an hour; at 100 failures (the bound of NIST SP 800-63B-4) the password is locked until it is reset. Failures
+are also counted per client address, which only delays. A wrong password, an unknown login and a locked account
+get the same answer in comparable time: in a test the median answer took 34.3 ms for an existing account and
+35.0 ms for a missing one ([how it was measured](docs/testing.md)). Known limits: anyone who knows a login can
+delay its owner, and with the default policy lock the password after almost four days of continuous attempts;
+an account whose hash still has older parameters answers in a different time until its owner signs in.
 
 Argon2id and BLAKE2b are written in this module from RFC 9106 and RFC 7693. They pass every test vector of both
 documents, and Argon2id gives the same output as `golang.org/x/crypto/argon2` v0.59.0 on 100,000 random inputs

@@ -19,6 +19,7 @@ type Store struct {
 	accounts map[string]*store.Account // według ID
 	logins   map[string]string         // login → ID
 	sessions map[store.TokenHash]store.Session
+	attempts map[store.AttemptKey]store.AttemptCount
 }
 
 var _ store.Store = (*Store)(nil)
@@ -27,7 +28,7 @@ var _ store.Store = (*Store)(nil)
 func New() *Store {
 	return &Store{
 		accounts: map[string]*store.Account{}, logins: map[string]string{},
-		sessions: map[store.TokenHash]store.Session{},
+		sessions: map[store.TokenHash]store.Session{}, attempts: map[store.AttemptKey]store.AttemptCount{},
 	}
 }
 
@@ -241,4 +242,48 @@ func (s *Store) AccountSessions(_ context.Context, accountID string) ([]store.Se
 		return slices.Compare(a.TokenHash[:], b.TokenHash[:])
 	})
 	return out, nil
+}
+
+// AttemptCount implements [store.Attempts].
+func (s *Store) AttemptCount(_ context.Context, k store.AttemptKey) (store.AttemptCount, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.attempts[k], nil
+}
+
+// SetAttemptCount implements [store.Attempts].
+func (s *Store) SetAttemptCount(_ context.Context, k store.AttemptKey, old, next store.AttemptCount) error {
+	if next.Failures <= 0 {
+		return store.Fail(store.CodeInvalid, "the new count is not positive", nil)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cur := s.attempts[k]
+	if cur.Failures != old.Failures || !cur.LastAt.Equal(old.LastAt) || cur.Locked != old.Locked {
+		return store.Fail(store.CodeConflict, "the counter has changed", nil)
+	}
+	s.attempts[k] = next
+	return nil
+}
+
+// ResetAttempts implements [store.Attempts].
+func (s *Store) ResetAttempts(_ context.Context, k store.AttemptKey) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.attempts, k)
+	return nil
+}
+
+// DeleteAttemptsBefore implements [store.Attempts].
+func (s *Store) DeleteAttemptsBefore(_ context.Context, t time.Time) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := 0
+	for k, c := range s.attempts {
+		if !c.Locked && c.LastAt.Before(t) {
+			delete(s.attempts, k)
+			n++
+		}
+	}
+	return n, nil
 }

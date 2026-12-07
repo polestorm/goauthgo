@@ -12,6 +12,8 @@ func (s *Store) AccountByLogin(_ context.Context, login string) (store.Account, 
 
 func (s *Store) AccountSessions(_ context.Context, accountID string) ([]store.Session, error)
 
+func (s *Store) AttemptCount(_ context.Context, k store.AttemptKey) (store.AttemptCount, error)
+
 func (s *Store) CreateAccount(_ context.Context, a store.Account) error
 
 func (s *Store) CreateSession(_ context.Context, n store.Session) error
@@ -20,15 +22,21 @@ func (s *Store) DeleteAccountSessions(_ context.Context, accountID string, keep 
 
 func (s *Store) DeleteAllSessions(context.Context) (int, error)
 
+func (s *Store) DeleteAttemptsBefore(_ context.Context, t time.Time) (int, error)
+
 func (s *Store) DeleteSession(_ context.Context, h store.TokenHash) error
 
 func (s *Store) DeleteSessionsBefore(_ context.Context, idle, absolute time.Time) (int, error)
 
 func (s *Store) ReplaceSession(_ context.Context, old store.TokenHash, n store.Session) error
 
+func (s *Store) ResetAttempts(_ context.Context, k store.AttemptKey) error
+
 func (s *Store) Session(_ context.Context, h store.TokenHash) (store.Session, error)
 
 func (s *Store) SetAccountState(_ context.Context, id string, state store.AccountState) error
+
+func (s *Store) SetAttemptCount(_ context.Context, k store.AttemptKey, old, next store.AttemptCount) error
 
 func (s *Store) SetLogin(_ context.Context, id, login string) error
 

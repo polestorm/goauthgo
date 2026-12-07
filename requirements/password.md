@@ -23,6 +23,12 @@ Przyjęte w etapie 2 (2026-12-01) po przeglądzie z tekstem NIST SP 800-63B-4 pk
 | PWD-008 | Przy ustawianiu hasło jest porównywane w całości (nie fragmentami), bez względu na wielkość liter, z osadzoną listą haseł popularnych (10 000 najczęstszych haseł o długości co najmniej 8 znaków, czyli zgodnych z najniższą długością polityki; odtwarzana przez `tools/pwlist` ze źródła w `testdata/sources.json`) oraz ze słowami kontekstowymi od wywołującego i słowami konta (identyfikator logowania); opcjonalnie ze zbiorem haseł wyciekłych podanym przez wywołującego jako funkcja. Listę osadzoną wywołujący może zastąpić albo rozszerzyć. Każde odrzucenie ma stały kod z przyczyną. Biblioteka nie wysyła hasła do żadnej usługi. |
 | PWD-011 | `Hasher` ogranicza liczbę równoległych haszowań (parametr; domyślnie liczba procesorów podzielona przez liczbę pasów); żądanie ponad limit czeka nie dłużej niż ustalony czas (domyślnie 5 s) albo do końca kontekstu, a potem dostaje wynik ze stałym kodem, bez haszowania. Napis, którego nie da się zweryfikować, jest odrzucany bez zajmowania miejsca. |
 
+Przyjęte w etapie 5 (2026-12-07), z operacją logowania.
+
+| Id | Wymaganie |
+|---|---|
+| PWD-015 | Po udanym logowaniu hasłem, którego skrót wymaga przejścia na bieżące parametry (`PWD-004`), operacja logowania liczy skrót na nowo i zapisuje go, nie zmieniając daty zmiany hasła ani znacznika wymuszonej zmiany; nieudany zapis nie unieważnia logowania. Nieudane logowanie niczego nie zmienia. |
+
 Status: szkic
 
 Szkic z etapu 0 (2026-11-30); pozostałe wymagania należą do etapów 3, 7 i 9 (konto, przepływy, kalibracja).
@@ -34,4 +40,3 @@ Szkic z etapu 0 (2026-11-30); pozostałe wymagania należą do etapów 3, 7 i 9 
 | PWD-012 | Domyślne parametry Argon2id są skalibrowane i zapisane z pomiarem czasu i pamięci (`tools/bench`, `docs/results/`). |
 | PWD-013 | Biblioteka nie ma podpowiedzi do hasła ani pytań bezpieczeństwa: w API i w magazynie nie ma na nie pola. |
 | PWD-014 | Historia haseł (zakaz powtórzenia ostatnich N) jest opcją domyślnie wyłączoną; przechowuje tylko skróty. |
-| PWD-015 | Po udanym logowaniu hasłem, którego skrót wymaga przejścia na bieżące parametry (`PWD-004`), przepływ logowania liczy skrót na nowo i zapisuje go; nieudany zapis nie unieważnia logowania. |

@@ -7,7 +7,8 @@ przebieg dopisuje tu jeden wiersz. Stan z 2026-12-04: pierwsza kampania
 znalezisk; wiersz jest w tabeli „Przebiegi”. Pakiet `password` zmienił się potem w etapie 2 (parser PHC bez zmian),
 więc o zaliczeniu do K5 zdecyduje porównanie kodu z kandydatem do wydania. `FuzzParseCookie` (etap 3) przeszedł
 lokalny przebieg sprawdzający (45 s, `-parallel 2`, bez znalezisk). Kampanię obu fuzzerów na commicie `b599f27`
-zlecono 2026-12-04 na M5 Pro (kolejka): każdy fuzzer 6 procesów przez 4 h, czyli 24 h rdzenia. `FuzzParseForm`
+biegła 2026-12-05 na M5 Pro: każdy fuzzer 6 procesów przez 4 h, czyli 24 h rdzenia, bez znalezisk (wiersze w tabeli
+„Przebiegi”; `FuzzParsePHC` gathering baseline coverage potwierdzone w dzienniku stacji). `FuzzParseForm`
 (etap 4) przeszedł lokalny przebieg sprawdzający (45 s, `-parallel 2`, bez znalezisk); kampanii nie miał.
 
 ## Gdzie wolno uruchamiać
@@ -77,3 +78,5 @@ Ta tabela musi być ostatnia w pliku: `tools/fuzz` dopisuje wiersze na jego koń
 | Data | Commit | Host i sprzęt | Fuzzer | Czas zegarowy | Wykonania | Wynik |
 |---|---|---|---|---|---|---|
 | 2026-12-02 04:11 | `aa44f34` | Mac mini M6 (Apple M6, darwin/arm64), 6 procesów, 150 h rdzenia | `FuzzParsePHC` (./password) | 25h0m0s | 29049173037 | ok |
+| 2026-12-05 03:41 | `b599f27` | Mac mini M5 Pro (darwin/arm64), 6 procesów, 24 h rdzenia | `FuzzParsePHC` (./password) | 4h0m0s | 4484833394 | ok |
+| 2026-12-05 03:41 | `b599f27` | Mac mini M5 Pro (darwin/arm64), 6 procesów, 24 h rdzenia | `FuzzParseCookie` (./session) | 4h0m0s | 2421084245 | ok |

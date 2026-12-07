@@ -32,3 +32,7 @@ Każdy wpis: wersja, data, klasa wpływu (format danych / zachowanie / dokumenta
 - 2026-12-04: etap 4. Nowe pakiety publiczne `csrf` i `httpauth` (wzorce w `api/`), nowe pole
   `session.Session.CSRFToken`, osiem nowych kodów (`csrf-…`, `httpauth-…`), `cmd/demo` z logowaniem i HTMX.
   Klasa: zachowanie. Dotknięte wymagania: `CSRF-001`, `CSRF-003`, `CSRF-004` (przyjęte).
+- 2026-12-07: etap 5. Nowe pakiety publiczne `throttle` i `flow` (wzorce w `api/`), interfejs `store.Attempts`
+  z typami `AttemptKey` i `AttemptCount` (rozszerza `store.Store`: własne implementacje magazynu muszą go dodać),
+  jedenaście nowych kodów (`throttle-…`, `login-…`, `flow-…`). Klasa: format danych (migracja 2 `sqlstore`:
+  tabela `goauthgo_attempts`) i zachowanie. Dotknięte wymagania: `THR-001`–`THR-005`, `PWD-015` (przyjęte).

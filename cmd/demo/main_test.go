@@ -161,3 +161,17 @@ func TestSignInFlow(t *testing.T) {
 		t.Errorf("an HTMX request after sign-out: %d %v", resp.StatusCode, resp.Header)
 	}
 }
+
+// Po czterech nieudanych próbach strona logowania każe czekać (429 z Retry-After), także przy poprawnym haśle.
+func TestThrottledSignIn(t *testing.T) {
+	b := newBrowser(t, nil)
+	for i := 0; i < 4; i++ {
+		if resp, _ := b.do("POST", "/login", url.Values{"login": {demoLogin}, "password": {"wrong password 2026"}}); resp.StatusCode != http.StatusUnauthorized {
+			t.Fatalf("attempt %d: %d", i+1, resp.StatusCode)
+		}
+	}
+	resp, page := b.do("POST", "/login", url.Values{"login": {demoLogin}, "password": {testPassword}})
+	if resp.StatusCode != http.StatusTooManyRequests || resp.Header.Get("Retry-After") == "" || !strings.Contains(page, "Too many failed attempts") || len(b.cookies) != 0 {
+		t.Errorf("the fifth attempt: %d, Retry-After %q, cookies %v", resp.StatusCode, resp.Header.Get("Retry-After"), b.cookies)
+	}
+}

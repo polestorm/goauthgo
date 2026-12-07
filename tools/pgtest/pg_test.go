@@ -88,7 +88,7 @@ func open(t *testing.T, driver string) *sql.DB {
 func fresh(t *testing.T, driver string) (*sqlstore.Store, *sql.DB) {
 	t.Helper()
 	db := open(t, driver)
-	if _, err := db.Exec(`DROP TABLE IF EXISTS goauthgo_sessions, goauthgo_accounts, goauthgo_schema`); err != nil {
+	if _, err := db.Exec(`DROP TABLE IF EXISTS goauthgo_attempts, goauthgo_sessions, goauthgo_accounts, goauthgo_schema`); err != nil {
 		t.Fatal(err)
 	}
 	s := sqlstore.New(db)
@@ -133,7 +133,7 @@ func TestMigrate(t *testing.T) {
 	if got := count("goauthgo_schema"); got != versions {
 		t.Fatalf("%d schema versions recorded, want %d", got, versions)
 	}
-	if count("goauthgo_accounts") != 0 || count("goauthgo_sessions") != 0 {
+	if count("goauthgo_accounts") != 0 || count("goauthgo_sessions") != 0 || count("goauthgo_attempts") != 0 {
 		t.Error("a new database holds accounts or sessions")
 	}
 	if err := s.CreateAccount(ctx, store.Account{ID: "a1", Login: "user@example.org", State: store.StateActive, CreatedAt: time.Now()}); err != nil {
@@ -147,7 +147,7 @@ func TestMigrate(t *testing.T) {
 	}
 
 	// osiem instancji startuje naraz na pustej bazie
-	if _, err := db.Exec(`DROP TABLE goauthgo_sessions, goauthgo_accounts, goauthgo_schema`); err != nil {
+	if _, err := db.Exec(`DROP TABLE goauthgo_attempts, goauthgo_sessions, goauthgo_accounts, goauthgo_schema`); err != nil {
 		t.Fatal(err)
 	}
 	var wg sync.WaitGroup
@@ -168,6 +168,28 @@ func TestMigrate(t *testing.T) {
 	}
 	if got := count("goauthgo_schema"); got != versions {
 		t.Errorf("after concurrent Migrate: %d schema versions, want %d", got, versions)
+	}
+
+	// baza z układem w wersji 1 (wydanie z etapu 3) i danymi: Migrate dokłada brakujące wersje, dane zostają
+	if _, err := db.Exec(`DROP TABLE goauthgo_attempts, goauthgo_sessions, goauthgo_accounts, goauthgo_schema`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(sqlstore.Schema()[0]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`CREATE TABLE goauthgo_schema (version integer PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now());
+		INSERT INTO goauthgo_schema (version) VALUES (1);
+		INSERT INTO goauthgo_accounts VALUES ('old-1', 'old@example.org', '', 'active', false, now(), NULL)`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Migrate(ctx); err != nil {
+		t.Fatalf("Migrate from version 1: %v", err)
+	}
+	if count("goauthgo_schema") != versions || count("goauthgo_accounts") != 1 || count("goauthgo_attempts") != 0 {
+		t.Error("Migrate from version 1 did not bring the schema up to date or lost data")
+	}
+	if a, err := s.AccountByLogin(ctx, "old@example.org"); err != nil || a.ID != "old-1" {
+		t.Errorf("the account from before the migration: %+v, %v", a, err)
 	}
 
 	// baza z nowszym układem: odmowa ze stałym kodem, bez zmian
@@ -214,7 +236,9 @@ func TestSchemaColumns(t *testing.T) {
 		"goauthgo_accounts.created_at timestamp with time zone", "goauthgo_accounts.id text",
 		"goauthgo_accounts.login text", "goauthgo_accounts.must_change_password boolean",
 		"goauthgo_accounts.password_changed_at timestamp with time zone", "goauthgo_accounts.password_hash text",
-		"goauthgo_accounts.state text", "goauthgo_schema.applied_at timestamp with time zone",
+		"goauthgo_accounts.state text", "goauthgo_attempts.failures integer", "goauthgo_attempts.key bytea",
+		"goauthgo_attempts.last_at timestamp with time zone", "goauthgo_attempts.locked boolean",
+		"goauthgo_schema.applied_at timestamp with time zone",
 		"goauthgo_schema.version integer", "goauthgo_sessions.account_id text", "goauthgo_sessions.address text",
 		"goauthgo_sessions.authenticated_at timestamp with time zone",
 		"goauthgo_sessions.last_seen_at timestamp with time zone", "goauthgo_sessions.method text",

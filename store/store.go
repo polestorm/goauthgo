@@ -157,8 +157,40 @@ type Sessions interface {
 	AccountSessions(ctx context.Context, accountID string) ([]Session, error)
 }
 
+// AttemptKey identifies one counter of failed attempts. The library builds it as the SHA-256 hash of what is
+// being counted (a factor of an account, a client address), so a store never holds a login someone typed.
+type AttemptKey [32]byte
+
+// AttemptCount is the state of one counter of failed attempts.
+type AttemptCount struct {
+	// Failures is the number of attempts counted since the counter was last reset.
+	Failures int
+	// LastAt is when the last of them was counted, or the zero time when Failures is zero.
+	LastAt time.Time
+	// Locked marks a counter that has reached its limit. A locked counter is kept until it is reset; the
+	// periodic cleaning does not remove it.
+	Locked bool
+}
+
+// Attempts stores counters of failed authentication attempts.
+type Attempts interface {
+	// AttemptCount returns the counter, or the zero value when there is none.
+	AttemptCount(ctx context.Context, k AttemptKey) (AttemptCount, error)
+	// SetAttemptCount replaces the counter with next if it still equals old (compare and swap); a zero old
+	// means there must be no counter yet. It fails with CodeConflict, changing nothing, when the counter has
+	// changed in the meantime: of several concurrent callers that read the same state exactly one succeeds.
+	// It fails with CodeInvalid when next.Failures is not positive.
+	SetAttemptCount(ctx context.Context, k AttemptKey, old, next AttemptCount) error
+	// ResetAttempts removes the counter. Removing a counter that does not exist is not an error.
+	ResetAttempts(ctx context.Context, k AttemptKey) error
+	// DeleteAttemptsBefore removes the counters that are not locked and were last counted before t, and returns
+	// how many it removed. It is the periodic cleaning of counters nobody uses any more.
+	DeleteAttemptsBefore(ctx context.Context, t time.Time) (int, error)
+}
+
 // Store is everything the library stores.
 type Store interface {
 	Accounts
 	Sessions
+	Attempts
 }

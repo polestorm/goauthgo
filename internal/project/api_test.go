@@ -22,13 +22,15 @@ const modulePath = "github.com/polestorm/goauthgo"
 
 // publicPackages to pakiety biblioteki z publicznym API; każdy ma wzorzec api/<pakiet>.txt. Nowy pakiet dopisuje
 // się tutaj w etapie, który go tworzy (docs/design.md, docs/roadmap.md).
-var publicPackages = []string{"csrf", "httpauth", "memstore", "password", "session", "sqlstore", "store", "storetest"}
+var publicPackages = []string{
+	"csrf", "flow", "httpauth", "memstore", "password", "session", "sqlstore", "store", "storetest", "throttle",
+}
 
 // libraryPackages to wszystkie pakiety biblioteki (bez narzędzi testów i bez cmd/): ich importy pilnuje
 // TestNoIOImports.
 var libraryPackages = []string{
-	"csrf", "httpauth", "internal/argon2", "internal/blake2b", "memstore", "password", "session", "sqlstore", "store",
-	"storetest",
+	"csrf", "flow", "httpauth", "internal/argon2", "internal/blake2b", "memstore", "password", "session", "sqlstore",
+	"store", "storetest", "throttle",
 }
 
 // moduleImports mówi, które pakiety modułu wolno importować każdemu pakietowi biblioteki: zależności idą tylko
@@ -41,6 +43,8 @@ var moduleImports = map[string][]string{
 	"storetest":       {"store"},
 	"session":         {"store"},
 	"httpauth":        {"csrf", "session"},
+	"throttle":        {"store"},
+	"flow":            {"password", "session", "store", "throttle"},
 }
 
 // packageImports to wyjątki od allowedImports dla pojedynczych pakietów: sqlstore dostaje od aplikacji otwarte
@@ -53,7 +57,7 @@ var packageImports = map[string][]string{
 
 // httpPackages to pakiety, którym wolno importować net/http, bo obsługują żądania (SAFE-001): pośrednik, ochrona
 // przed CSRF i ciasteczka sesji. Żaden inny pakiet biblioteki nie widzi net/http.
-var httpPackages = []string{"httpauth", "csrf", "session"}
+var httpPackages = []string{"httpauth", "csrf", "session", "flow"}
 
 // allowedImports to pakiety biblioteki standardowej, które wolno importować kodowi biblioteki: żaden nie daje
 // dostępu do sieci ani systemu plików. Nowy pakiet na liście wymaga decyzji (.claude/CLAUDE.md, „Zasady własne”).

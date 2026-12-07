@@ -1,0 +1,61 @@
+package github.com/polestorm/goauthgo/flow
+
+const (
+	CodeFailed Code = "login-failed"
+
+	CodeWait Code = "login-wait"
+
+	CodeLocked Code = "login-locked"
+
+	CodeBusy Code = "login-busy"
+
+	CodeUnavailable Code = "login-unavailable"
+
+	CodeMethod Code = "flow-method"
+
+	CodeInvalid Code = "flow-invalid"
+)
+
+const FactorPassword = "password"
+
+type Code string
+
+type Config struct {
+	Accounts store.Accounts
+
+	Hasher *password.Hasher
+
+	Limiter *throttle.Limiter
+
+	Sessions *session.Manager
+
+	NormalizeLogin func(login string) string
+
+	Address func(r *http.Request) string
+
+	Now func() time.Time
+}
+
+type Error struct {
+	Code Code
+
+	Message string
+
+	RetryAfter time.Duration
+
+	Err error
+}
+
+type Flow struct {
+	// contains filtered or unexported fields
+}
+
+func New(ctx context.Context, c Config) (*Flow, error)
+
+func (e *Error) Error() string
+
+func (e *Error) Unwrap() error
+
+func (f *Flow) Login(ctx context.Context, w http.ResponseWriter, r *http.Request, login, pw string) (*session.Session, error)
+
+func (f *Flow) Logout(ctx context.Context, w http.ResponseWriter, r *http.Request) error

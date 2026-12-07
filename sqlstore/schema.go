@@ -23,6 +23,14 @@ CREATE TABLE goauthgo_sessions (
 );
 CREATE INDEX goauthgo_sessions_account ON goauthgo_sessions (account_id);
 CREATE INDEX goauthgo_sessions_last_seen ON goauthgo_sessions (last_seen_at);`,
+	// 2: liczniki nieudanych prób (etap 5)
+	`CREATE TABLE goauthgo_attempts (
+	key      bytea PRIMARY KEY CHECK (octet_length(key) = 32),
+	failures integer NOT NULL CHECK (failures > 0),
+	last_at  timestamptz NOT NULL,
+	locked   boolean NOT NULL
+);
+CREATE INDEX goauthgo_attempts_last_at ON goauthgo_attempts (last_at);`,
 }
 
 // Schema returns the SQL statements that create the tables, one string for each version of the schema, in

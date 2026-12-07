@@ -1,6 +1,6 @@
 # Error and result codes
 
-Status: 2026-12-04, stage 4: packages `password`, `store`, `session`, `csrf` and `httpauth`.
+Status: 2026-12-07, stage 5: packages `password`, `store`, `session`, `csrf`, `httpauth`, `throttle` and `flow`.
 
 Every error and every result of an operation carries a fixed code that the caller can translate. Messages are in
 English and never contain a password, a code, a token or a secret. The test `TestErrorCatalog` keeps this table equal
@@ -35,3 +35,14 @@ to the code: every `Code…` constant has a row, every row has a constant, and e
 | `httpauth-sign-in-required` | `httpauth.CodeSignInRequired` | The page needs a signed-in user and the request has no valid session. HTTP 401, or a redirect to the sign-in page. |
 | `httpauth-unavailable` | `httpauth.CodeUnavailable` | The session store failed, so the request could not be checked. HTTP 503. |
 | `httpauth-invalid` | `httpauth.CodeInvalid` | The configuration of the middleware is not usable. |
+| `throttle-wait` | `throttle.CodeWait` | The attempt comes too soon after a failure; the error says how long to wait. |
+| `throttle-locked` | `throttle.CodeLocked` | The factor has reached the limit of failed attempts and stays locked until it is reset. |
+| `throttle-invalid` | `throttle.CodeInvalid` | The configuration or the arguments of the limiter are not usable. |
+| `throttle-store-failure` | `throttle.CodeStore` | The attempt store failed; the error wraps its error. The attempt must not proceed. |
+| `login-failed` | `flow.CodeFailed` | The login or the password is not right, or the account may not sign in; the answer is the same in all these cases. HTTP 401. |
+| `login-wait` | `flow.CodeWait` | Too many failed attempts; the error says how long to wait. Nothing was checked. HTTP 429 with `Retry-After`. |
+| `login-locked` | `flow.CodeLocked` | The password of this login is locked after too many failed attempts, until it is reset. HTTP 429. |
+| `login-busy` | `flow.CodeBusy` | Too many passwords are being hashed at the same time; nothing was checked. HTTP 503. |
+| `login-unavailable` | `flow.CodeUnavailable` | A store failed; the error wraps the cause. Nobody was signed in. HTTP 503. |
+| `flow-method` | `flow.CodeMethod` | An operation that changes state was called for a request with the method GET, HEAD or OPTIONS. |
+| `flow-invalid` | `flow.CodeInvalid` | The configuration of the operations is not usable. |

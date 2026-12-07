@@ -31,6 +31,7 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 		{"Sessions", testSessions},
 		{"SessionDeletes", testSessionDeletes},
 		{"ReplaceSession", testReplaceSession},
+		{"Attempts", testAttempts},
 		{"Concurrent", testConcurrent},
 	} {
 		t.Run(c.name, func(t *testing.T) { c.run(t, open(t)) })
@@ -300,6 +301,79 @@ func testReplaceSession(t *testing.T, s store.Store) {
 	}
 }
 
+func attemptKey(n int) store.AttemptKey {
+	var k store.AttemptKey
+	k[0], k[31] = byte(n), 0x5a
+	return k
+}
+
+func testAttempts(t *testing.T, s store.Store) {
+	k := attemptKey(1)
+	zero := store.AttemptCount{}
+	if c, err := s.AttemptCount(ctx, k); err != nil || c.Failures != 0 || !c.LastAt.IsZero() {
+		t.Fatalf("a counter that does not exist: %+v, %v", c, err)
+	}
+	one := store.AttemptCount{Failures: 1, LastAt: base}
+	want(t, "the first count", s.SetAttemptCount(ctx, k, zero, one), "")
+	if c, err := s.AttemptCount(ctx, k); err != nil || c.Failures != 1 || !c.LastAt.Equal(base) {
+		t.Fatalf("after the first count: %+v, %v", c, err)
+	}
+	want(t, "a second first count", s.SetAttemptCount(ctx, k, zero, one), store.CodeConflict)
+	two := store.AttemptCount{Failures: 2, LastAt: base.Add(time.Minute)}
+	want(t, "the second count", s.SetAttemptCount(ctx, k, one, two), "")
+	// stary stan nie pasuje: ani po liczbie, ani po czasie
+	want(t, "a stale count", s.SetAttemptCount(ctx, k, one, store.AttemptCount{Failures: 2, LastAt: base}), store.CodeConflict)
+	want(t, "a stale time", s.SetAttemptCount(ctx, k, store.AttemptCount{Failures: 2, LastAt: base}, store.AttemptCount{Failures: 3, LastAt: base}), store.CodeConflict)
+	if c, _ := s.AttemptCount(ctx, k); c.Failures != 2 || !c.LastAt.Equal(two.LastAt) {
+		t.Errorf("a refused change altered the counter: %+v", c)
+	}
+	want(t, "a count of zero", s.SetAttemptCount(ctx, k, two, zero), store.CodeInvalid)
+	want(t, "a negative count", s.SetAttemptCount(ctx, k, two, store.AttemptCount{Failures: -1, LastAt: base}), store.CodeInvalid)
+	// licznik można też zmniejszyć albo zacząć od nowa jedną zamianą
+	want(t, "starting anew", s.SetAttemptCount(ctx, k, two, store.AttemptCount{Failures: 1, LastAt: base.Add(time.Hour)}), "")
+
+	other := attemptKey(2)
+	want(t, "another counter", s.SetAttemptCount(ctx, other, zero, one), "")
+	want(t, "ResetAttempts", s.ResetAttempts(ctx, k), "")
+	want(t, "ResetAttempts twice", s.ResetAttempts(ctx, k), "")
+	if c, err := s.AttemptCount(ctx, k); err != nil || c.Failures != 0 {
+		t.Errorf("after ResetAttempts: %+v, %v", c, err)
+	}
+	if c, _ := s.AttemptCount(ctx, other); c.Failures != 1 {
+		t.Errorf("ResetAttempts touched another counter: %+v", c)
+	}
+	want(t, "counting again after a reset", s.SetAttemptCount(ctx, k, zero, store.AttemptCount{Failures: 1, LastAt: base.Add(2 * time.Hour)}), "")
+
+	// licznik zablokowany: znacznik wraca przy odczycie, należy do porównywanego stanu i chroni przed sprzątaniem
+	locked := attemptKey(3)
+	full := store.AttemptCount{Failures: 100, LastAt: base.Add(-24 * time.Hour), Locked: true}
+	want(t, "a locked counter", s.SetAttemptCount(ctx, locked, zero, full), "")
+	if c, err := s.AttemptCount(ctx, locked); err != nil || !c.Locked || c.Failures != 100 {
+		t.Errorf("the locked counter: %+v, %v", c, err)
+	}
+	unlocked := full
+	unlocked.Locked = false
+	want(t, "a stale lock flag", s.SetAttemptCount(ctx, locked, unlocked, store.AttemptCount{Failures: 1, LastAt: base}), store.CodeConflict)
+
+	// sprzątanie: granica jest wyłączna
+	if n, err := s.DeleteAttemptsBefore(ctx, base); n != 0 || err != nil {
+		t.Errorf("DeleteAttemptsBefore at the exact time: %d, %v", n, err)
+	}
+	if n, err := s.DeleteAttemptsBefore(ctx, base.Add(time.Microsecond)); n != 1 || err != nil {
+		t.Errorf("DeleteAttemptsBefore: %d, %v", n, err)
+	}
+	if c, _ := s.AttemptCount(ctx, k); c.Failures != 1 {
+		t.Errorf("the fresh counter after cleaning: %+v", c)
+	}
+	if c, _ := s.AttemptCount(ctx, locked); !c.Locked {
+		t.Errorf("cleaning removed a locked counter: %+v", c)
+	}
+	want(t, "ResetAttempts of a locked counter", s.ResetAttempts(ctx, locked), "")
+	if c, _ := s.AttemptCount(ctx, locked); c.Failures != 0 || c.Locked {
+		t.Errorf("after the reset of a locked counter: %+v", c)
+	}
+}
+
 // Operacje są atomowe także przy równoczesnych wywołaniach: jeden login dostaje jedno konto, jedna sesja jedną
 // zamianę.
 func testConcurrent(t *testing.T, s store.Store) {
@@ -352,5 +426,19 @@ func testConcurrent(t *testing.T, s store.Store) {
 	}
 	if list, err := s.AccountSessions(ctx, a.ID); err != nil || len(list) != 1 {
 		t.Errorf("after the race: %d sessions, %v", len(list), err)
+	}
+
+	// licznik prób: z tych, którzy odczytali ten sam stan, zmienia go dokładnie jeden, i tak dziesięć razy
+	k := attemptKey(7)
+	for round := 1; round <= 10; round++ {
+		cur, err := s.AttemptCount(ctx, k)
+		if err != nil || cur.Failures != round-1 {
+			t.Fatalf("round %d: %+v, %v", round, cur, err)
+		}
+		next := store.AttemptCount{Failures: round, LastAt: base.Add(time.Duration(round) * time.Second)}
+		ok, codes = race(func(int) error { return s.SetAttemptCount(ctx, k, cur, next) })
+		if ok != 1 || codes[store.CodeConflict] != workers-1 {
+			t.Errorf("SetAttemptCount, round %d: %d succeeded, refusals %v", round, ok, codes)
+		}
 	}
 }

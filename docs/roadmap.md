@@ -9,12 +9,30 @@ Szacunki z 2026-11-30, w godzinach pracy z asystentem; do potwierdzenia razem z 
 | 2 | polityka haseł, lista zakazanych, przehaszowanie, ograniczenie równoległości | 4–6 h | zrobiony 2026-12-01 |
 | 3 | sesje, ciasteczka, magazyn (interfejsy, `memstore`, `sqlstore` według ADR 0005) | 6–9 h | zrobiony 2026-12-04 |
 | 4 | CSRF i pośrednik `httpauth` (HTMX) | 3–5 h | zrobiony 2026-12-04 |
-| 5 | ograniczanie prób, blokady, brak wyliczania kont | 4–6 h | — |
+| 5 | ograniczanie prób, blokady, brak wyliczania kont | 4–6 h | zrobiony 2026-12-07 |
 | 6 | TOTP i kody zapasowe | 4–6 h | — |
 | 7 | reset hasła, operacje administratora, ponowne przypisanie adresu, zdarzenia | 4–6 h | — |
 | 8 | ponowne uwierzytelnienie i adapter `gosigngo` | 2–3 h | — |
 | 9 | utwardzanie i odbiór: katalog ataków, ZAP, fuzzing, kalibracja Argon2id, pakiet dowodów | 5–8 h | — |
 | | **razem** | **42–64 h** | |
+
+## Etap 5: co powstało (2026-12-07)
+
+- `store.Attempts`: liczniki nieudanych prób z zamianą warunkową (compare and swap) i znacznikiem blokady;
+  implementacja w `memstore` i `sqlstore` (migracja 2, tabela `goauthgo_attempts`), przypadki w `storetest`,
+  test przejścia istniejącej bazy z wersji 1 na 2 w `tools/pgtest`.
+- `throttle`: licznik na składnik loginu (3 darmowe próby, opóźnienia 30 s do 1 h, blokada przy 100) i na adres
+  klienta (10 darmowych, 5 s do 15 min, bez blokady, wygasa po 30 min). Próba jest liczona przed sprawdzeniem
+  hasła. Magazyn dostaje tylko skróty SHA-256 kluczy.
+- `flow`: `Login` (ograniczanie prób, wyszukanie konta, weryfikacja, przehaszowanie, sesja) i `Logout`; jednakowa
+  odpowiedź i jedno haszowanie dla każdej przyczyny odmowy. `cmd/demo` loguje przez `flow.Login`.
+- Pomiar czasu odpowiedzi (darwin/arm64, Argon2id m=8 MiB, t=1, p=1, mediana z 21, z detektorem wyścigów):
+  konto istniejące 34,3 ms, login bez konta 35,0 ms, stosunek 0,98 (`go test -race -run TestUniformTiming -v ./flow`).
+- Przyjęte wymagania: `THR-001`–`THR-005`, `PWD-015`.
+- Czego nie ma: zdarzeń dla ścieżki audytu i powiadomień (Part 11 §11.300(d), etap 7), obsługi wymuszonej zmiany
+  hasła przy logowaniu (`PWD-009`, etap 7), liczników dla TOTP i resetu (`THR-006`, etapy 6–8). Próba, której
+  hasher nie przyjął z braku miejsca (`login-busy`), zostaje policzona. Liczniki są według loginu, więc zmiana
+  loginu konta zaczyna licznik od nowa.
 
 ## Etap 4: co powstało (2026-12-04)
 

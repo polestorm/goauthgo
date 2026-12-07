@@ -1,9 +1,9 @@
 // Command demo is the demonstration application of goauthgo: a server-rendered net/http application with local
 // accounts that the end-to-end tests and the OWASP ZAP scan run against (criteria K3 and K8, ADR 0001).
 //
-// As of stage 4 it signs a user in with a password, keeps the session in a cookie, protects the pages of the
-// account, refuses forged requests and shows one HTMX interaction. Throttling, TOTP, password reset and signing
-// arrive with their stages (docs/roadmap.md); their routes answer 501 until then.
+// As of stage 5 it signs a user in with a password through flow.Login, with limits on failed attempts, keeps the
+// session in a cookie, protects the pages of the account, refuses forged requests and shows one HTMX
+// interaction. TOTP, password reset and signing arrive with their stages (docs/roadmap.md); their routes answer 501 until then.
 //
 // Usage:
 //
@@ -25,15 +25,18 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
 
+	"github.com/polestorm/goauthgo/flow"
 	"github.com/polestorm/goauthgo/httpauth"
 	"github.com/polestorm/goauthgo/memstore"
 	"github.com/polestorm/goauthgo/password"
 	"github.com/polestorm/goauthgo/session"
 	"github.com/polestorm/goauthgo/store"
+	"github.com/polestorm/goauthgo/throttle"
 )
 
 const demoLogin = "demo@example.org"
@@ -85,8 +88,8 @@ type app struct {
 	accounts *memstore.Store
 	hasher   *password.Hasher
 	sessions *session.Manager
+	flow     *flow.Flow
 	htmx     []byte
-	decoy    string // hasz, z którym porównujemy hasło, gdy konta nie ma, żeby odpowiedź trwała podobnie
 	pings    atomic.Int64
 }
 
@@ -113,9 +116,6 @@ func newApp(c config) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	if a.decoy, err = a.hasher.Hash(ctx, "decoy "+c.password); err != nil {
-		return nil, err
-	}
 	now := time.Now()
 	if err := a.accounts.CreateAccount(ctx, store.Account{
 		ID: "demo-account", Login: demoLogin, PasswordHash: hash, State: store.StateActive, CreatedAt: now, PasswordChangedAt: now,
@@ -123,6 +123,16 @@ func newApp(c config) (http.Handler, error) {
 		return nil, err
 	}
 	if a.sessions, err = session.New(session.Config{Store: a.accounts}); err != nil {
+		return nil, err
+	}
+	limiter, err := throttle.New(throttle.Config{Store: a.accounts})
+	if err != nil {
+		return nil, err
+	}
+	if a.flow, err = flow.New(ctx, flow.Config{
+		Accounts: a.accounts, Hasher: a.hasher, Limiter: limiter, Sessions: a.sessions,
+		NormalizeLogin: func(login string) string { return strings.ToLower(strings.TrimSpace(login)) },
+	}); err != nil {
 		return nil, err
 	}
 	auth, err := httpauth.New(httpauth.Config{Sessions: a.sessions})
@@ -189,6 +199,8 @@ var pages = template.Must(template.New("pages").Parse(`
 <h1>Sign in</h1>
 {{if .Failed}}<p role="alert">The e-mail address or the password is not right.</p>{{end}}
 {{if .Busy}}<p role="alert">The server is busy. Try again in a moment.</p>{{end}}
+{{if .Wait}}<p role="alert">Too many failed attempts. Try again in {{.Wait}} seconds.</p>{{end}}
+{{if .Locked}}<p role="alert">Too many failed attempts. The password is locked until it is reset.</p>{{end}}
 <form method="post" action="/login">
 <p><label>E-mail <input type="email" name="login" autocomplete="username" required></label></p>
 <p><label>Password <input type="password" name="password" autocomplete="current-password" required></label></p>
@@ -251,31 +263,24 @@ func (a *app) loginPage(w http.ResponseWriter, r *http.Request) {
 	render(w, http.StatusOK, "login", nil)
 }
 
-// login sprawdza hasło i zaczyna sesję. Odpowiedź na złe hasło i na nieznany adres jest ta sama, a hasło jest
-// haszowane w obu przypadkach. Ograniczanie prób dojdzie w etapie 5.
+// login oddaje logowanie bibliotece (flow.Login): ograniczanie prób, sprawdzenie hasła, sesja. Odpowiedź na złe
+// hasło i na nieznany adres jest ta sama.
 func (a *app) login(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
-	login := strings.ToLower(strings.TrimSpace(r.PostFormValue("login")))
-	given := r.PostFormValue("password")
-	hash, id := a.decoy, ""
-	if acc, err := a.accounts.AccountByLogin(r.Context(), login); err == nil && acc.State == store.StateActive && acc.PasswordHash != "" {
-		hash, id = acc.PasswordHash, acc.ID
-	}
-	err := a.hasher.Verify(r.Context(), given, hash)
-	var pe *password.Error
+	_, err := a.flow.Login(r.Context(), w, r, r.PostFormValue("login"), r.PostFormValue("password"))
+	var fe *flow.Error
 	switch {
-	case err == nil && id != "":
-		if a.hasher.NeedsRehash(hash) {
-			if fresh, err := a.hasher.Hash(r.Context(), given); err == nil {
-				a.accounts.SetPassword(r.Context(), id, fresh, false, time.Now())
-			}
-		}
-		if _, err := a.sessions.Start(r.Context(), w, r, session.Start{AccountID: id, Method: "password", Address: r.RemoteAddr}); err != nil {
-			http.Error(w, "the session could not be started", http.StatusServiceUnavailable)
-			return
-		}
+	case err == nil:
 		http.Redirect(w, r, "/account", http.StatusSeeOther)
-	case errors.As(err, &pe) && pe.Code == password.CodeBusy:
+	case !errors.As(err, &fe):
+		http.Error(w, "signing in failed", http.StatusInternalServerError)
+	case fe.Code == flow.CodeWait:
+		seconds := int(fe.RetryAfter/time.Second) + 1
+		w.Header().Set("Retry-After", strconv.Itoa(seconds))
+		render(w, http.StatusTooManyRequests, "login", map[string]any{"Wait": seconds})
+	case fe.Code == flow.CodeLocked:
+		render(w, http.StatusTooManyRequests, "login", map[string]any{"Locked": true})
+	case fe.Code == flow.CodeBusy || fe.Code == flow.CodeUnavailable:
 		render(w, http.StatusServiceUnavailable, "login", map[string]any{"Busy": true})
 	default:
 		render(w, http.StatusUnauthorized, "login", map[string]any{"Failed": true})
@@ -283,7 +288,7 @@ func (a *app) login(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *app) logout(w http.ResponseWriter, r *http.Request) {
-	if err := a.sessions.End(r.Context(), w, r); err != nil {
+	if err := a.flow.Logout(r.Context(), w, r); err != nil {
 		http.Error(w, "the session could not be ended", http.StatusServiceUnavailable)
 		return
 	}

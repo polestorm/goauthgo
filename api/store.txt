@@ -50,6 +50,26 @@ type Accounts interface {
 	SetLogin(ctx context.Context, id, login string) error
 }
 
+type AttemptCount struct {
+	Failures int
+
+	LastAt time.Time
+
+	Locked bool
+}
+
+type AttemptKey [32]byte
+
+type Attempts interface {
+	AttemptCount(ctx context.Context, k AttemptKey) (AttemptCount, error)
+
+	SetAttemptCount(ctx context.Context, k AttemptKey, old, next AttemptCount) error
+
+	ResetAttempts(ctx context.Context, k AttemptKey) error
+
+	DeleteAttemptsBefore(ctx context.Context, t time.Time) (int, error)
+}
+
 type Code string
 
 type Error struct {
@@ -97,6 +117,7 @@ type Sessions interface {
 type Store interface {
 	Accounts
 	Sessions
+	Attempts
 }
 
 type TokenHash [32]byte

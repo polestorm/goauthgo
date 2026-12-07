@@ -1,0 +1,83 @@
+package github.com/polestorm/goauthgo/throttle
+
+const (
+	CodeWait Code = "throttle-wait"
+
+	CodeLocked Code = "throttle-locked"
+
+	CodeInvalid Code = "throttle-invalid"
+
+	CodeStore Code = "throttle-store-failure"
+)
+
+const MaxLimit = 100
+
+type Code string
+
+type Config struct {
+	Store store.Attempts
+
+	Account Policy
+
+	Address Policy
+
+	Now func() time.Time
+}
+
+type Error struct {
+	Code Code
+
+	Message string
+
+	RetryAfter time.Duration
+
+	Err error
+}
+
+type Limiter struct {
+	// contains filtered or unexported fields
+}
+
+type Policy struct {
+	Free int
+
+	BaseDelay time.Duration
+
+	MaxDelay time.Duration
+
+	Limit int
+
+	Forget time.Duration
+}
+
+type Status struct {
+	Failures int
+
+	Locked bool
+
+	RetryAt time.Time
+}
+
+func DefaultAccountPolicy() Policy
+
+func DefaultAddressPolicy() Policy
+
+func New(c Config) (*Limiter, error)
+
+func (e *Error) Error() string
+
+func (e *Error) Unwrap() error
+
+func (l *Limiter) Begin(ctx context.Context, factor, subject, address string) error
+
+func (l *Limiter) Fail(ctx context.Context, address string) error
+
+func (l *Limiter) Reset(ctx context.Context, factor, subject string) error
+
+func (l *Limiter) Status(ctx context.Context, factor, subject string) (Status, error)
+
+func (l *Limiter) Succeed(ctx context.Context, factor, subject string) error
+
+func (l *Limiter) Sweep(ctx context.Context, unchangedFor time.Duration) (int, error)
+
+func (p Policy) Delay(failures int) time.Duration

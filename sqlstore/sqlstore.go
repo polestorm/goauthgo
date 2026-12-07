@@ -344,3 +344,59 @@ func (s *Store) AccountSessions(ctx context.Context, accountID string) ([]store.
 	}
 	return out, nil
 }
+
+// AttemptCount implements [store.Attempts].
+func (s *Store) AttemptCount(ctx context.Context, k store.AttemptKey) (store.AttemptCount, error) {
+	var c store.AttemptCount
+	err := s.db.QueryRowContext(ctx, `SELECT failures, last_at, locked FROM goauthgo_attempts WHERE key = $1`, k[:]).
+		Scan(&c.Failures, &c.LastAt, &c.Locked)
+	if errors.Is(err, sql.ErrNoRows) {
+		return store.AttemptCount{}, nil
+	}
+	if err != nil {
+		return store.AttemptCount{}, failure(err)
+	}
+	return c, nil
+}
+
+// SetAttemptCount implements [store.Attempts]. The condition on the old state is part of the statement, so the
+// database decides which of several concurrent callers succeeds.
+func (s *Store) SetAttemptCount(ctx context.Context, k store.AttemptKey, old, next store.AttemptCount) error {
+	if next.Failures <= 0 {
+		return store.Fail(store.CodeInvalid, "the new count is not positive", nil)
+	}
+	var res sql.Result
+	var err error
+	if old.Failures == 0 {
+		res, err = s.db.ExecContext(ctx, `INSERT INTO goauthgo_attempts (key, failures, last_at, locked)
+			VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`, k[:], next.Failures, next.LastAt.UTC(), next.Locked)
+	} else {
+		res, err = s.db.ExecContext(ctx, `UPDATE goauthgo_attempts SET failures = $2, last_at = $3, locked = $4
+			WHERE key = $1 AND failures = $5 AND last_at = $6 AND locked = $7`,
+			k[:], next.Failures, next.LastAt.UTC(), next.Locked, old.Failures, old.LastAt.UTC(), old.Locked)
+	}
+	if err != nil {
+		return failure(err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return failure(err)
+	}
+	if n == 0 {
+		return store.Fail(store.CodeConflict, "the counter has changed", nil)
+	}
+	return nil
+}
+
+// ResetAttempts implements [store.Attempts].
+func (s *Store) ResetAttempts(ctx context.Context, k store.AttemptKey) error {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM goauthgo_attempts WHERE key = $1`, k[:]); err != nil {
+		return failure(err)
+	}
+	return nil
+}
+
+// DeleteAttemptsBefore implements [store.Attempts].
+func (s *Store) DeleteAttemptsBefore(ctx context.Context, t time.Time) (int, error) {
+	return count(s.db.ExecContext(ctx, `DELETE FROM goauthgo_attempts WHERE last_at < $1 AND NOT locked`, t.UTC()))
+}

@@ -7,10 +7,10 @@ podpisem elektronicznym, zdarzenia bezpieczeństwa dla ścieżki audytu. Projekt
 Reguły wspólne rodziny go*go są w `~/.claude/CLAUDE.md` (sekcja „Układ repozytoriów go*go” i następne) i nie są tu
 powtarzane. Ten plik podaje to, co własne dla projektu.
 
-**Stan 2026-12-04: etapy 0–4 zrobione (narzędzia, mapa norm, `password`, `store`, `memstore`, `sqlstore`,
-`storetest`, `session`, `csrf`, `httpauth`, `cmd/demo` z logowaniem i HTMX, `tools/compare`, `tools/pwlist`,
-`tools/pgtest`); kampania `FuzzParsePHC` i `FuzzParseCookie` na commicie `b599f27` zlecona na M5 Pro (wynik do
-zaimportowania do `docs/fuzzing.md`), `FuzzParseForm` kampanii jeszcze nie miał.**
+**Stan 2026-12-07: etapy 0–5 zrobione (narzędzia, mapa norm, `password`, `store`, `memstore`, `sqlstore`,
+`storetest`, `session`, `csrf`, `httpauth`, `throttle`, `flow` z logowaniem, `cmd/demo`, `tools/compare`,
+`tools/pwlist`, `tools/pgtest`); kampania `FuzzParsePHC` i `FuzzParseCookie` na commicie `b599f27` zakończona
+bez znalezisk (po 24 h rdzenia, M5 Pro), `FuzzParseForm` kampanii jeszcze nie miał.**
 ADR 0001 jest propozycją do potwierdzenia przez właściciela; ADR 0003 (2026-12-01) rozstrzyga pytania 7–9, ADR 0004 pytania 5 i 12,
 ADR 0005 pytanie 2, ADR 0006 pytanie 11; pytanie 10 (pieprz) zostaje otwarte. Zacznij od
 `README.md`, potem `docs/adr/0001-scope-and-acceptance.md`, `docs/design.md`, `docs/roadmap.md`,
@@ -51,9 +51,9 @@ ADR 0005 pytanie 2, ADR 0006 pytanie 11; pytanie 10 (pieprz) zostaje otwarte. Za
 
 ## Jak pracujemy
 
-- etapy z `docs/roadmap.md`; **następny krok: etap 5** (ograniczanie prób, blokady, brak wyliczania kont),
-  zaczynany od przeglądu szkiców `THR-*` z NIST pkt 3.2.2 i ASVS V6.3; htmx 4 dziedziczy atrybuty tylko
-  z dopiskiem `:inherited` (znalezisko etapu 4);
+- etapy z `docs/roadmap.md`; **następny krok: etap 6** (TOTP i kody zapasowe), zaczynany od przeglądu szkiców
+  `MFA-*` z RFC 4226, RFC 6238, NIST pkt 3.1.4 i ASVS V6.5–V6.6; nowe operacje trafiają do `flow`, liczniki prób
+  do `throttle` (`THR-006`); htmx 4 dziedziczy atrybuty tylko z dopiskiem `:inherited` (znalezisko etapu 4);
   każdy etap, który dodaje dane do magazynu, dodaje interfejs w `store`, przypadki w `storetest`, implementację
   w `memstore` i `sqlstore` oraz migrację (ADR 0005);
 - przed testami: `go -C tools/fetch run . -root ../..` (bez pobranych danych testy wektorów i `TestStandardsCoverage`
