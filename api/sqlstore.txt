@@ -16,6 +16,8 @@ func (s *Store) AccountSessions(ctx context.Context, accountID string) ([]store.
 
 func (s *Store) AttemptCount(ctx context.Context, k store.AttemptKey) (store.AttemptCount, error)
 
+func (s *Store) CountBackupCodes(ctx context.Context, accountID string) (int, error)
+
 func (s *Store) CreateAccount(ctx context.Context, a store.Account) error
 
 func (s *Store) CreateSession(ctx context.Context, n store.Session) error
@@ -30,7 +32,13 @@ func (s *Store) DeleteSession(ctx context.Context, h store.TokenHash) error
 
 func (s *Store) DeleteSessionsBefore(ctx context.Context, idle, absolute time.Time) (int, error)
 
+func (s *Store) DeleteTOTP(ctx context.Context, accountID string) error
+
 func (s *Store) Migrate(ctx context.Context) error
+
+func (s *Store) PutTOTP(ctx context.Context, t store.TOTP) error
+
+func (s *Store) ReplaceBackupCodes(ctx context.Context, accountID string, codes []store.CodeHash) error
 
 func (s *Store) ReplaceSession(ctx context.Context, old store.TokenHash, n store.Session) error
 
@@ -46,4 +54,10 @@ func (s *Store) SetLogin(ctx context.Context, id, login string) error
 
 func (s *Store) SetPassword(ctx context.Context, id, hash string, mustChange bool, at time.Time) error
 
+func (s *Store) TOTP(ctx context.Context, accountID string) (store.TOTP, error)
+
 func (s *Store) TouchSession(ctx context.Context, h store.TokenHash, at time.Time) error
+
+func (s *Store) UseBackupCode(ctx context.Context, accountID string, code store.CodeHash) error
+
+func (s *Store) UseTOTPStep(ctx context.Context, accountID string, step int64, confirm bool) error

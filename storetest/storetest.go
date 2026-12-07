@@ -32,6 +32,7 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 		{"SessionDeletes", testSessionDeletes},
 		{"ReplaceSession", testReplaceSession},
 		{"Attempts", testAttempts},
+		{"Factors", testFactors},
 		{"Concurrent", testConcurrent},
 	} {
 		t.Run(c.name, func(t *testing.T) { c.run(t, open(t)) })
@@ -301,6 +302,78 @@ func testReplaceSession(t *testing.T, s store.Store) {
 	}
 }
 
+func codeHash(n int) store.CodeHash {
+	var h store.CodeHash
+	h[0], h[31] = byte(n), 0x3c
+	return h
+}
+
+func testFactors(t *testing.T, s store.Store) {
+	a, b := mustCreate(t, s, 1), mustCreate(t, s, 2)
+	_, err := s.TOTP(ctx, a.ID)
+	want(t, "an account without a generator", err, store.CodeNotFound)
+	want(t, "UseTOTPStep without a generator", s.UseTOTPStep(ctx, a.ID, 5, false), store.CodeNotFound)
+	gen := store.TOTP{AccountID: a.ID, Secret: []byte{1, 2, 3, 0, 255}, Algorithm: "SHA1", Digits: 6, Period: 30, CreatedAt: base}
+	want(t, "PutTOTP", s.PutTOTP(ctx, gen), "")
+	same := func(got store.TOTP, w store.TOTP) bool {
+		return got.AccountID == w.AccountID && string(got.Secret) == string(w.Secret) && got.Algorithm == w.Algorithm &&
+			got.Digits == w.Digits && got.Period == w.Period && got.Confirmed == w.Confirmed && got.LastStep == w.LastStep &&
+			got.CreatedAt.Equal(w.CreatedAt)
+	}
+	if got, err := s.TOTP(ctx, a.ID); err != nil || !same(got, gen) {
+		t.Fatalf("TOTP: %+v, %v", got, err)
+	}
+	missing := gen
+	missing.AccountID = "missing"
+	want(t, "a generator of a missing account", s.PutTOTP(ctx, missing), store.CodeNotFound)
+	want(t, "a generator without an account", s.PutTOTP(ctx, store.TOTP{Secret: []byte{1}}), store.CodeInvalid)
+	want(t, "a generator without a secret", s.PutTOTP(ctx, store.TOTP{AccountID: a.ID}), store.CodeInvalid)
+
+	// kod okresu jest przyjmowany raz; wcześniejszy i ten sam okres są odrzucane; potwierdzenie zostaje
+	want(t, "the first code", s.UseTOTPStep(ctx, a.ID, 100, true), "")
+	want(t, "the same period again", s.UseTOTPStep(ctx, a.ID, 100, false), store.CodeConflict)
+	want(t, "an earlier period", s.UseTOTPStep(ctx, a.ID, 99, false), store.CodeConflict)
+	want(t, "a later period", s.UseTOTPStep(ctx, a.ID, 101, false), "")
+	gen.Confirmed, gen.LastStep = true, 101
+	if got, err := s.TOTP(ctx, a.ID); err != nil || !same(got, gen) {
+		t.Errorf("after two codes: %+v, %v", got, err)
+	}
+	// nowy generator zastępuje stary w całości
+	next := store.TOTP{AccountID: a.ID, Secret: []byte{9}, Algorithm: "SHA256", Digits: 8, Period: 60, CreatedAt: base.Add(time.Hour)}
+	want(t, "replacing the generator", s.PutTOTP(ctx, next), "")
+	if got, err := s.TOTP(ctx, a.ID); err != nil || !same(got, next) {
+		t.Errorf("the replaced generator: %+v, %v", got, err)
+	}
+	_, err = s.TOTP(ctx, b.ID)
+	want(t, "the generator of another account", err, store.CodeNotFound)
+	want(t, "DeleteTOTP", s.DeleteTOTP(ctx, a.ID), "")
+	want(t, "DeleteTOTP twice", s.DeleteTOTP(ctx, a.ID), "")
+	_, err = s.TOTP(ctx, a.ID)
+	want(t, "a deleted generator", err, store.CodeNotFound)
+
+	// kody zapasowe: każdy działa raz i tylko na swoim koncie
+	if n, err := s.CountBackupCodes(ctx, a.ID); n != 0 || err != nil {
+		t.Errorf("CountBackupCodes of an account without codes: %d, %v", n, err)
+	}
+	want(t, "a code that was never issued", s.UseBackupCode(ctx, a.ID, codeHash(1)), store.CodeNotFound)
+	want(t, "ReplaceBackupCodes", s.ReplaceBackupCodes(ctx, a.ID, []store.CodeHash{codeHash(1), codeHash(2), codeHash(3)}), "")
+	want(t, "codes of a missing account", s.ReplaceBackupCodes(ctx, "missing", []store.CodeHash{codeHash(1)}), store.CodeNotFound)
+	want(t, "the code of another account", s.UseBackupCode(ctx, b.ID, codeHash(1)), store.CodeNotFound)
+	want(t, "UseBackupCode", s.UseBackupCode(ctx, a.ID, codeHash(2)), "")
+	want(t, "the same code again", s.UseBackupCode(ctx, a.ID, codeHash(2)), store.CodeNotFound)
+	if n, err := s.CountBackupCodes(ctx, a.ID); n != 2 || err != nil {
+		t.Errorf("CountBackupCodes after one use: %d, %v", n, err)
+	}
+	// nowy zestaw unieważnia stary
+	want(t, "a new set", s.ReplaceBackupCodes(ctx, a.ID, []store.CodeHash{codeHash(7), codeHash(8)}), "")
+	want(t, "a code of the old set", s.UseBackupCode(ctx, a.ID, codeHash(1)), store.CodeNotFound)
+	want(t, "a code of the new set", s.UseBackupCode(ctx, a.ID, codeHash(7)), "")
+	want(t, "removing all codes", s.ReplaceBackupCodes(ctx, a.ID, nil), "")
+	if n, _ := s.CountBackupCodes(ctx, a.ID); n != 0 {
+		t.Errorf("%d codes after removing all", n)
+	}
+}
+
 func attemptKey(n int) store.AttemptKey {
 	var k store.AttemptKey
 	k[0], k[31] = byte(n), 0x5a
@@ -426,6 +499,18 @@ func testConcurrent(t *testing.T, s store.Store) {
 	}
 	if list, err := s.AccountSessions(ctx, a.ID); err != nil || len(list) != 1 {
 		t.Errorf("after the race: %d sessions, %v", len(list), err)
+	}
+
+	// kod TOTP jednego okresu i jeden kod zapasowy: przy równoczesnych użyciach przyjęty jest dokładnie raz
+	want(t, "PutTOTP", s.PutTOTP(ctx, store.TOTP{AccountID: a.ID, Secret: []byte{1}, Algorithm: "SHA1", Digits: 6, Period: 30, CreatedAt: base}), "")
+	ok, codes = race(func(int) error { return s.UseTOTPStep(ctx, a.ID, 500, false) })
+	if ok != 1 || codes[store.CodeConflict] != workers-1 {
+		t.Errorf("UseTOTPStep with one period: %d succeeded, refusals %v", ok, codes)
+	}
+	want(t, "ReplaceBackupCodes", s.ReplaceBackupCodes(ctx, a.ID, []store.CodeHash{codeHash(1)}), "")
+	ok, codes = race(func(int) error { return s.UseBackupCode(ctx, a.ID, codeHash(1)) })
+	if ok != 1 || codes[store.CodeNotFound] != workers-1 {
+		t.Errorf("UseBackupCode with one code: %d succeeded, refusals %v", ok, codes)
 	}
 
 	// licznik prób: z tych, którzy odczytali ten sam stan, zmienia go dokładnie jeden, i tak dziesięć razy

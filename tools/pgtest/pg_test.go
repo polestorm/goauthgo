@@ -88,7 +88,7 @@ func open(t *testing.T, driver string) *sql.DB {
 func fresh(t *testing.T, driver string) (*sqlstore.Store, *sql.DB) {
 	t.Helper()
 	db := open(t, driver)
-	if _, err := db.Exec(`DROP TABLE IF EXISTS goauthgo_attempts, goauthgo_sessions, goauthgo_accounts, goauthgo_schema`); err != nil {
+	if _, err := db.Exec(`DROP TABLE IF EXISTS goauthgo_backup_codes, goauthgo_totp, goauthgo_attempts, goauthgo_sessions, goauthgo_accounts, goauthgo_schema`); err != nil {
 		t.Fatal(err)
 	}
 	s := sqlstore.New(db)
@@ -147,7 +147,7 @@ func TestMigrate(t *testing.T) {
 	}
 
 	// osiem instancji startuje naraz na pustej bazie
-	if _, err := db.Exec(`DROP TABLE goauthgo_attempts, goauthgo_sessions, goauthgo_accounts, goauthgo_schema`); err != nil {
+	if _, err := db.Exec(`DROP TABLE goauthgo_backup_codes, goauthgo_totp, goauthgo_attempts, goauthgo_sessions, goauthgo_accounts, goauthgo_schema`); err != nil {
 		t.Fatal(err)
 	}
 	var wg sync.WaitGroup
@@ -171,7 +171,7 @@ func TestMigrate(t *testing.T) {
 	}
 
 	// baza z układem w wersji 1 (wydanie z etapu 3) i danymi: Migrate dokłada brakujące wersje, dane zostają
-	if _, err := db.Exec(`DROP TABLE goauthgo_attempts, goauthgo_sessions, goauthgo_accounts, goauthgo_schema`); err != nil {
+	if _, err := db.Exec(`DROP TABLE goauthgo_backup_codes, goauthgo_totp, goauthgo_attempts, goauthgo_sessions, goauthgo_accounts, goauthgo_schema`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(sqlstore.Schema()[0]); err != nil {
@@ -238,11 +238,14 @@ func TestSchemaColumns(t *testing.T) {
 		"goauthgo_accounts.password_changed_at timestamp with time zone", "goauthgo_accounts.password_hash text",
 		"goauthgo_accounts.state text", "goauthgo_attempts.failures integer", "goauthgo_attempts.key bytea",
 		"goauthgo_attempts.last_at timestamp with time zone", "goauthgo_attempts.locked boolean",
+		"goauthgo_backup_codes.account_id text", "goauthgo_backup_codes.code_hash bytea",
 		"goauthgo_schema.applied_at timestamp with time zone",
 		"goauthgo_schema.version integer", "goauthgo_sessions.account_id text", "goauthgo_sessions.address text",
 		"goauthgo_sessions.authenticated_at timestamp with time zone",
 		"goauthgo_sessions.last_seen_at timestamp with time zone", "goauthgo_sessions.method text",
-		"goauthgo_sessions.token_hash bytea",
+		"goauthgo_sessions.token_hash bytea", "goauthgo_totp.account_id text", "goauthgo_totp.algorithm text",
+		"goauthgo_totp.confirmed boolean", "goauthgo_totp.created_at timestamp with time zone", "goauthgo_totp.digits integer",
+		"goauthgo_totp.last_step bigint", "goauthgo_totp.period integer", "goauthgo_totp.secret bytea",
 	}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("columns:\n got %v\nwant %v", got, want)

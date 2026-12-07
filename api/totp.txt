@@ -1,0 +1,63 @@
+package github.com/polestorm/goauthgo/totp
+
+const (
+	CodeURIInvalid Code = "totp-uri-invalid"
+)
+
+const MaxWindow = 2
+
+const (
+	SHA1   Algorithm = "SHA1"
+	SHA256 Algorithm = "SHA256"
+	SHA512 Algorithm = "SHA512"
+)
+
+const SecretLength = 20
+
+type Algorithm string
+
+type Code string
+
+type Error struct {
+	Code Code
+
+	Message string
+}
+
+type Key struct {
+	Issuer string
+
+	Account string
+
+	Secret []byte
+
+	Params Params
+}
+
+type Params struct {
+	Algorithm Algorithm
+
+	Digits int
+
+	Period int
+}
+
+func At(secret []byte, t time.Time, p Params) string
+
+func Check(secret []byte, code string, t time.Time, p Params, window int) (step int64, ok bool)
+
+func EncodeSecret(secret []byte) string
+
+func HOTP(secret []byte, counter uint64, p Params) string
+
+func NewSecret() []byte
+
+func ParseURI(s string) (Key, error)
+
+func Step(t time.Time, p Params) int64
+
+func (e *Error) Error() string
+
+func (k Key) URI() string
+
+func (p Params) Normalized() (Params, bool)

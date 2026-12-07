@@ -47,8 +47,11 @@ Rozbieżności znalezione przy pisaniu mapy (2026-11-30); pytania do właścicie
    (hasło jako jedyny składnik) pasuje do niej tylko 10 pozycji, bo wśród 100 000 najczęstszych haseł źródła tak
    długich jest 72: lista częstości o takiej długości nie istnieje, a ochronę daje wtedy sama długość. Stan
    z etapu 2 (2026-12-01).
-4. ASVS V6.5.5 ogranicza czas życia kodu TOTP do 30 s; okno ±1 krok (ADR 0001 pkt 6) przyjmuje kod do 90 s od
-   początku jego kroku. Do rozstrzygnięcia w etapie 6 z tekstem RFC 6238 pkt 5.2.
+4. ASVS V6.5.5 ogranicza czas życia kodu TOTP do 30 s. Okres kodu to 30 s, ale okno ±1 okres (ADR 0001 pkt 6,
+   RFC 6238 pkt 5.2: najwyżej jeden okres na opóźnienie; NIST pkt 3.1.4.2: czas życia obejmuje odchyłkę zegara
+   w obie strony, opóźnienie sieci i wpisywanie) przyjmuje kod do 90 s od początku jego okresu. Biblioteka ma
+   okno konfigurowalne, domyślnie ±1 według ADR 0001; ścisłe odczytanie ASVS to okno zerowe (`TOTPWindow: -1`).
+   Wybór wartości domyślnej: pytanie otwarte 13.
 5. NIST wymaga „zatwierdzonej kryptografii” (pkt 2.1.2, 2.2.2), a schemat haszowania haseł z SP 800-132 tylko zaleca
    (pkt 3.1.1.2); Argon2id nie jest schematem z SP 800-132. Odbiorca, który musi wykazać zgodność z FIPS, dostaje to
    jako zastrzeżenie w dokumentacji (etap 1).

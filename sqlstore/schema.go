@@ -31,6 +31,22 @@ CREATE INDEX goauthgo_sessions_last_seen ON goauthgo_sessions (last_seen_at);`,
 	locked   boolean NOT NULL
 );
 CREATE INDEX goauthgo_attempts_last_at ON goauthgo_attempts (last_at);`,
+	// 3: drugi składnik (etap 6)
+	`CREATE TABLE goauthgo_totp (
+	account_id text PRIMARY KEY REFERENCES goauthgo_accounts (id),
+	secret     bytea NOT NULL CHECK (octet_length(secret) > 0),
+	algorithm  text NOT NULL,
+	digits     integer NOT NULL,
+	period     integer NOT NULL,
+	confirmed  boolean NOT NULL,
+	last_step  bigint NOT NULL,
+	created_at timestamptz NOT NULL
+);
+CREATE TABLE goauthgo_backup_codes (
+	account_id text NOT NULL REFERENCES goauthgo_accounts (id),
+	code_hash  bytea NOT NULL CHECK (octet_length(code_hash) = 32),
+	PRIMARY KEY (account_id, code_hash)
+);`,
 }
 
 // Schema returns the SQL statements that create the tables, one string for each version of the schema, in

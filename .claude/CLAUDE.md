@@ -7,12 +7,12 @@ podpisem elektronicznym, zdarzenia bezpieczeństwa dla ścieżki audytu. Projekt
 Reguły wspólne rodziny go*go są w `~/.claude/CLAUDE.md` (sekcja „Układ repozytoriów go*go” i następne) i nie są tu
 powtarzane. Ten plik podaje to, co własne dla projektu.
 
-**Stan 2026-12-07: etapy 0–5 zrobione (narzędzia, mapa norm, `password`, `store`, `memstore`, `sqlstore`,
-`storetest`, `session`, `csrf`, `httpauth`, `throttle`, `flow` z logowaniem, `cmd/demo`, `tools/compare`,
-`tools/pwlist`, `tools/pgtest`); kampania `FuzzParsePHC` i `FuzzParseCookie` na commicie `b599f27` zakończona
-bez znalezisk (po 24 h rdzenia, M5 Pro), `FuzzParseForm` kampanii jeszcze nie miał.**
+**Stan 2026-12-07: etapy 0–6 zrobione (narzędzia, mapa norm, `password`, `store`, `memstore`, `sqlstore`,
+`storetest`, `session`, `csrf`, `httpauth`, `throttle`, `totp`, `flow` z logowaniem i drugim składnikiem,
+`cmd/demo`, `tools/compare`, `tools/pwlist`, `tools/pgtest`); kampania trzech fuzzerów na commicie `0e2f8ad`
+zlecona na M6 (wynik do dopisania do `docs/fuzzing.md`), `FuzzParseOTPAuth` kampanii jeszcze nie miał.**
 ADR 0001 jest propozycją do potwierdzenia przez właściciela; ADR 0003 (2026-12-01) rozstrzyga pytania 7–9, ADR 0004 pytania 5 i 12,
-ADR 0005 pytanie 2, ADR 0006 pytanie 11; pytanie 10 (pieprz) zostaje otwarte. Zacznij od
+ADR 0005 pytanie 2, ADR 0006 pytanie 11; pytania 10 (pieprz) i 13 (okno kodu TOTP) zostają otwarte. Zacznij od
 `README.md`, potem `docs/adr/0001-scope-and-acceptance.md`, `docs/design.md`, `docs/roadmap.md`,
 `docs/provenance.md` i `docs/adr/open-questions.md`.
 
@@ -51,9 +51,9 @@ ADR 0005 pytanie 2, ADR 0006 pytanie 11; pytanie 10 (pieprz) zostaje otwarte. Za
 
 ## Jak pracujemy
 
-- etapy z `docs/roadmap.md`; **następny krok: etap 6** (TOTP i kody zapasowe), zaczynany od przeglądu szkiców
-  `MFA-*` z RFC 4226, RFC 6238, NIST pkt 3.1.4 i ASVS V6.5–V6.6; nowe operacje trafiają do `flow`, liczniki prób
-  do `throttle` (`THR-006`); htmx 4 dziedziczy atrybuty tylko z dopiskiem `:inherited` (znalezisko etapu 4);
+- etapy z `docs/roadmap.md`; **następny krok: etap 7** (reset hasła, operacje administratora, ponowne
+  przypisanie adresu, zdarzenia), zaczynany od przeglądu szkiców `RST-*`, `ACC-*`, `EVT-*`; nowe operacje
+  trafiają do `flow`, dane do `store` (ADR 0005); htmx 4 dziedziczy atrybuty tylko z dopiskiem `:inherited` (znalezisko etapu 4);
   każdy etap, który dodaje dane do magazynu, dodaje interfejs w `store`, przypadki w `storetest`, implementację
   w `memstore` i `sqlstore` oraz migrację (ADR 0005);
 - przed testami: `go -C tools/fetch run . -root ../..` (bez pobranych danych testy wektorów i `TestStandardsCoverage`

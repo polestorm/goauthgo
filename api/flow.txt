@@ -1,5 +1,7 @@
 package github.com/polestorm/goauthgo/flow
 
+const BackupCodes = 10
+
 const (
 	CodeFailed Code = "login-failed"
 
@@ -11,12 +13,38 @@ const (
 
 	CodeUnavailable Code = "login-unavailable"
 
+	CodeSecondFactor Code = "login-second-factor-required"
+
+	CodeCodeFailed Code = "login-code-failed"
+
+	CodeReauth Code = "reauth-required"
+
+	CodeTOTPEnabled Code = "totp-already-enabled"
+
+	CodeTOTPNotEnrolled Code = "totp-not-enrolled"
+
 	CodeMethod Code = "flow-method"
 
 	CodeInvalid Code = "flow-invalid"
 )
 
-const FactorPassword = "password"
+const DefaultFreshFor = 10 * time.Minute
+
+const (
+	FactorPassword = "password"
+
+	FactorTOTP = "totp"
+
+	FactorBackup = "backup"
+)
+
+const (
+	MethodPassword = "password"
+
+	MethodPasswordTOTP = "password+totp"
+
+	MethodPasswordBackup = "password+backup"
+)
 
 type Code string
 
@@ -34,6 +62,33 @@ type Config struct {
 	Address func(r *http.Request) string
 
 	Now func() time.Time
+
+	Factors store.Factors
+
+	Issuer string
+
+	TOTP totp.Params
+
+	TOTPWindow int
+
+	Seal func(secret []byte) ([]byte, error)
+	Open func(stored []byte) ([]byte, error)
+
+	FreshFor time.Duration
+}
+
+type Credentials struct {
+	Login string
+
+	Password string
+
+	Code string
+}
+
+type Enrollment struct {
+	URI string
+
+	Secret string
 }
 
 type Error struct {
@@ -43,11 +98,21 @@ type Error struct {
 
 	RetryAfter time.Duration
 
+	Factor string
+
 	Err error
 }
 
 type Flow struct {
 	// contains filtered or unexported fields
+}
+
+type SecondFactor struct {
+	Enabled bool
+
+	Pending bool
+
+	BackupCodes int
 }
 
 func New(ctx context.Context, c Config) (*Flow, error)
@@ -56,6 +121,18 @@ func (e *Error) Error() string
 
 func (e *Error) Unwrap() error
 
-func (f *Flow) Login(ctx context.Context, w http.ResponseWriter, r *http.Request, login, pw string) (*session.Session, error)
+func (f *Flow) ConfirmTOTP(ctx context.Context, w http.ResponseWriter, r *http.Request, s *session.Session, code string) ([]string, error)
+
+func (f *Flow) DisableTOTP(ctx context.Context, s *session.Session) error
+
+func (f *Flow) EnrollTOTP(ctx context.Context, s *session.Session) (*Enrollment, error)
+
+func (f *Flow) Login(ctx context.Context, w http.ResponseWriter, r *http.Request, c Credentials) (*session.Session, error)
 
 func (f *Flow) Logout(ctx context.Context, w http.ResponseWriter, r *http.Request) error
+
+func (f *Flow) NewBackupCodes(ctx context.Context, s *session.Session) ([]string, error)
+
+func (f *Flow) RemoveTOTP(ctx context.Context, accountID string) error
+
+func (f *Flow) SecondFactorOf(ctx context.Context, accountID string) (SecondFactor, error)

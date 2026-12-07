@@ -188,9 +188,57 @@ type Attempts interface {
 	DeleteAttemptsBefore(ctx context.Context, t time.Time) (int, error)
 }
 
+// TOTP is the record of the one-time password generator of an account.
+type TOTP struct {
+	// AccountID is the account the generator belongs to. An account has at most one.
+	AccountID string
+	// Secret is the shared secret as the library hands it over: the raw secret, or what the application's own
+	// function made of it to keep it encrypted at rest.
+	Secret []byte
+	// Algorithm, Digits and Period are the parameters of the codes.
+	Algorithm string
+	Digits    int
+	Period    int
+	// Confirmed says that the user has proved with a code that their application holds the secret. Only a
+	// confirmed generator is required at sign-in.
+	Confirmed bool
+	// LastStep is the number of the period of the last accepted code, or 0 when none was accepted yet.
+	LastStep int64
+	// CreatedAt is when the secret was made.
+	CreatedAt time.Time
+}
+
+// CodeHash is the SHA-256 hash of a backup code. The code itself never reaches a store.
+type CodeHash [32]byte
+
+// Factors stores the second factors of accounts: one-time password generators and backup codes.
+type Factors interface {
+	// PutTOTP stores the generator of an account, replacing the one it had. It fails with CodeNotFound when
+	// the account does not exist and with CodeInvalid when the account ID or the secret is empty.
+	PutTOTP(ctx context.Context, t TOTP) error
+	// TOTP returns the generator of the account, or CodeNotFound.
+	TOTP(ctx context.Context, accountID string) (TOTP, error)
+	// DeleteTOTP removes the generator of the account. Removing one that does not exist is not an error.
+	DeleteTOTP(ctx context.Context, accountID string) error
+	// UseTOTPStep records that a code of the period step was accepted: it sets LastStep to step, and Confirmed
+	// to true when confirm is set, but only if step is greater than the stored LastStep. It fails with
+	// CodeConflict, changing nothing, when it is not (the code was already used), and with CodeNotFound when
+	// the account has no generator. Of concurrent calls with the same step exactly one succeeds.
+	UseTOTPStep(ctx context.Context, accountID string, step int64, confirm bool) error
+	// ReplaceBackupCodes replaces all backup codes of the account with the given ones; an empty list removes
+	// them. It fails with CodeNotFound when the account does not exist.
+	ReplaceBackupCodes(ctx context.Context, accountID string, codes []CodeHash) error
+	// UseBackupCode removes one backup code of the account. It fails with CodeNotFound when the account has
+	// no such code (it was never issued or was already used): of concurrent calls exactly one succeeds.
+	UseBackupCode(ctx context.Context, accountID string, code CodeHash) error
+	// CountBackupCodes returns how many backup codes the account has left.
+	CountBackupCodes(ctx context.Context, accountID string) (int, error)
+}
+
 // Store is everything the library stores.
 type Store interface {
 	Accounts
 	Sessions
 	Attempts
+	Factors
 }

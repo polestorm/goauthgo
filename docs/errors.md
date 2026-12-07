@@ -1,6 +1,7 @@
 # Error and result codes
 
-Status: 2026-12-07, stage 5: packages `password`, `store`, `session`, `csrf`, `httpauth`, `throttle` and `flow`.
+Status: 2026-12-07, stage 6: packages `password`, `store`, `session`, `csrf`, `httpauth`, `throttle`, `flow` and
+`totp`.
 
 Every error and every result of an operation carries a fixed code that the caller can translate. Messages are in
 English and never contain a password, a code, a token or a secret. The test `TestErrorCatalog` keeps this table equal
@@ -46,3 +47,9 @@ to the code: every `Code…` constant has a row, every row has a constant, and e
 | `login-unavailable` | `flow.CodeUnavailable` | A store failed; the error wraps the cause. Nobody was signed in. HTTP 503. |
 | `flow-method` | `flow.CodeMethod` | An operation that changes state was called for a request with the method GET, HEAD or OPTIONS. |
 | `flow-invalid` | `flow.CodeInvalid` | The configuration of the operations is not usable. |
+| `login-second-factor-required` | `flow.CodeSecondFactor` | The password is right and the account has a second factor, but no code was given. Ask for the code and sign in again with both. |
+| `login-code-failed` | `flow.CodeCodeFailed` | The password is right, but the one-time code or backup code is not, or was already used. HTTP 401. |
+| `reauth-required` | `flow.CodeReauth` | The operation needs a session in which the user authenticated recently. |
+| `totp-already-enabled` | `flow.CodeTOTPEnabled` | The account already has a confirmed one-time password generator; disable it first. |
+| `totp-not-enrolled` | `flow.CodeTOTPNotEnrolled` | The account has no generator waiting for confirmation, or none at all. |
+| `totp-uri-invalid` | `totp.CodeURIInvalid` | The string is not an `otpauth://` address of a TOTP key that the library can use. |

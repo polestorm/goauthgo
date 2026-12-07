@@ -123,7 +123,7 @@ func (x *fixture) loginFrom(remote, login, pw string) (*session.Session, error, 
 	r := httptest.NewRequest("POST", "https://app.example.org/login", nil)
 	r.RemoteAddr = remote
 	w := httptest.NewRecorder()
-	s, err := x.f.Login(ctx, w, r, login, pw)
+	s, err := x.f.Login(ctx, w, r, Credentials{Login: login, Password: pw})
 	return s, err, w
 }
 
@@ -325,7 +325,7 @@ func TestAddress(t *testing.T) {
 	})
 	r := httptest.NewRequest("POST", "https://app.example.org/login", nil)
 	r.Header.Set("X-Real-IP", "198.51.100.4")
-	if s, err := y.f.Login(ctx, httptest.NewRecorder(), r, goodLogin, goodPassword); err != nil || s.Address != "198.51.100.4" {
+	if s, err := y.f.Login(ctx, httptest.NewRecorder(), r, Credentials{Login: goodLogin, Password: goodPassword}); err != nil || s.Address != "198.51.100.4" {
 		t.Errorf("address from the application: %+v, %v", s, err)
 	}
 }
@@ -384,7 +384,7 @@ func TestMethods(t *testing.T) {
 	for _, method := range []string{"GET", "HEAD", "OPTIONS"} {
 		r := httptest.NewRequest(method, "https://app.example.org/login?login=x&password=y", nil)
 		w := httptest.NewRecorder()
-		if s, err := x.f.Login(ctx, w, r, goodLogin, goodPassword); s != nil || codeOf(err) != CodeMethod || len(w.Result().Cookies()) != 0 {
+		if s, err := x.f.Login(ctx, w, r, Credentials{Login: goodLogin, Password: goodPassword}); s != nil || codeOf(err) != CodeMethod || len(w.Result().Cookies()) != 0 {
 			t.Errorf("Login with %s: %+v, %v", method, s, err)
 		}
 		if err := x.f.Logout(ctx, httptest.NewRecorder(), r); codeOf(err) != CodeMethod {
@@ -486,7 +486,7 @@ func Example() {
 	attempt := func(pw string) {
 		w := httptest.NewRecorder()
 		r := httptest.NewRequest("POST", "https://app.example.org/login", nil)
-		s, err := f.Login(ctx, w, r, "jan.kowalski@example.org", pw)
+		s, err := f.Login(ctx, w, r, Credentials{Login: "jan.kowalski@example.org", Password: pw})
 		var e *Error
 		if errors.As(err, &e) {
 			fmt.Println(e.Code) // show the same message for login-failed whatever the login was

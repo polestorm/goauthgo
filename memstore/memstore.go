@@ -20,6 +20,8 @@ type Store struct {
 	logins   map[string]string         // login → ID
 	sessions map[store.TokenHash]store.Session
 	attempts map[store.AttemptKey]store.AttemptCount
+	totp     map[string]store.TOTP
+	codes    map[string]map[store.CodeHash]bool
 }
 
 var _ store.Store = (*Store)(nil)
@@ -29,6 +31,7 @@ func New() *Store {
 	return &Store{
 		accounts: map[string]*store.Account{}, logins: map[string]string{},
 		sessions: map[store.TokenHash]store.Session{}, attempts: map[store.AttemptKey]store.AttemptCount{},
+		totp: map[string]store.TOTP{}, codes: map[string]map[store.CodeHash]bool{},
 	}
 }
 
@@ -286,4 +289,89 @@ func (s *Store) DeleteAttemptsBefore(_ context.Context, t time.Time) (int, error
 		}
 	}
 	return n, nil
+}
+
+// PutTOTP implements [store.Factors].
+func (s *Store) PutTOTP(_ context.Context, t store.TOTP) error {
+	if t.AccountID == "" || len(t.Secret) == 0 {
+		return store.Fail(store.CodeInvalid, "the generator needs an account ID and a secret", nil)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.accounts[t.AccountID]; !ok {
+		return notFound("the account of the generator")
+	}
+	t.Secret = slices.Clone(t.Secret)
+	s.totp[t.AccountID] = t
+	return nil
+}
+
+// TOTP implements [store.Factors].
+func (s *Store) TOTP(_ context.Context, accountID string) (store.TOTP, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	t, ok := s.totp[accountID]
+	if !ok {
+		return store.TOTP{}, notFound("the generator")
+	}
+	t.Secret = slices.Clone(t.Secret)
+	return t, nil
+}
+
+// DeleteTOTP implements [store.Factors].
+func (s *Store) DeleteTOTP(_ context.Context, accountID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.totp, accountID)
+	return nil
+}
+
+// UseTOTPStep implements [store.Factors].
+func (s *Store) UseTOTPStep(_ context.Context, accountID string, step int64, confirm bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	t, ok := s.totp[accountID]
+	if !ok {
+		return notFound("the generator")
+	}
+	if step <= t.LastStep {
+		return store.Fail(store.CodeConflict, "a code of this period was already accepted", nil)
+	}
+	t.LastStep = step
+	t.Confirmed = t.Confirmed || confirm
+	s.totp[accountID] = t
+	return nil
+}
+
+// ReplaceBackupCodes implements [store.Factors].
+func (s *Store) ReplaceBackupCodes(_ context.Context, accountID string, codes []store.CodeHash) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.accounts[accountID]; !ok {
+		return notFound("the account of the backup codes")
+	}
+	set := map[store.CodeHash]bool{}
+	for _, c := range codes {
+		set[c] = true
+	}
+	s.codes[accountID] = set
+	return nil
+}
+
+// UseBackupCode implements [store.Factors].
+func (s *Store) UseBackupCode(_ context.Context, accountID string, code store.CodeHash) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.codes[accountID][code] {
+		return notFound("the backup code")
+	}
+	delete(s.codes[accountID], code)
+	return nil
+}
+
+// CountBackupCodes implements [store.Factors].
+func (s *Store) CountBackupCodes(_ context.Context, accountID string) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.codes[accountID]), nil
 }

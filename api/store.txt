@@ -72,12 +72,30 @@ type Attempts interface {
 
 type Code string
 
+type CodeHash [32]byte
+
 type Error struct {
 	Code Code
 
 	Message string
 
 	Err error
+}
+
+type Factors interface {
+	PutTOTP(ctx context.Context, t TOTP) error
+
+	TOTP(ctx context.Context, accountID string) (TOTP, error)
+
+	DeleteTOTP(ctx context.Context, accountID string) error
+
+	UseTOTPStep(ctx context.Context, accountID string, step int64, confirm bool) error
+
+	ReplaceBackupCodes(ctx context.Context, accountID string, codes []CodeHash) error
+
+	UseBackupCode(ctx context.Context, accountID string, code CodeHash) error
+
+	CountBackupCodes(ctx context.Context, accountID string) (int, error)
 }
 
 type Session struct {
@@ -118,6 +136,23 @@ type Store interface {
 	Accounts
 	Sessions
 	Attempts
+	Factors
+}
+
+type TOTP struct {
+	AccountID string
+
+	Secret []byte
+
+	Algorithm string
+	Digits    int
+	Period    int
+
+	Confirmed bool
+
+	LastStep int64
+
+	CreatedAt time.Time
 }
 
 type TokenHash [32]byte

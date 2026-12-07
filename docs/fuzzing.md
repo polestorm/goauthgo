@@ -65,7 +65,7 @@ Plan; niezmiennik każdego fuzzera doprecyzuje etap, który go dodaje.
 | `FuzzParsePHC` | `password` | bez paniki; napis przyjęty zapisuje się z powrotem bajt w bajt i ma parametry w granicach; odrzucenie ma jeden z trzech kodów `hash-…` i nie powtarza wejścia; haszowanie nie jest uruchamiane | 1 (jest) |
 | `FuzzParseCookie` | `session` | bez paniki; dowolny nagłówek `Cookie` nie daje sesji; do magazynu dociera tylko wartość, którą biblioteka mogła wystawić (43 znaki alfabetu Base64 URL, postać kanoniczna) | 3 (jest) |
 | `FuzzParseForm` | `csrf` | bez paniki; wynik to brak błędu albo jeden z kodów tokenu i formularza; treść ponad limit nie przechodzi; brak błędu oznacza formularz z dokładnie tokenem sesji | 4 (jest) |
-| `FuzzParseOTPAuth` | `totp` | bez paniki; adres przyjęty zapisuje się z powrotem do równoważnego adresu | 6 |
+| `FuzzParseOTPAuth` | `totp` | bez paniki; odrzucenie ma stały kod i nie zwraca danych; adres przyjęty daje klucz w granicach, a adres zbudowany z tego klucza czyta się z powrotem do tego samego klucza | 6 (jest) |
 
 ## Znaleziska
 

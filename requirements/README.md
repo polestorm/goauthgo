@@ -12,8 +12,8 @@ Każde wymaganie ma identyfikator `PREFIKS-nnn`. Testy odwołują się do nich p
 | `SES` | `session.md` | sesje, ciasteczka, limity czasu | 3, 7, 9 | SES-001–006, SES-008, SES-009 przyjęte, reszta szkic |
 | `STO` | `store.md` | kontrakt magazynu, `sqlstore`, migracje | 3 | przyjęte |
 | `CSRF` | `csrf.md` | ochrona przed CSRF, HTMX | 4 | CSRF-001, CSRF-003, CSRF-004 przyjęte, CSRF-002 szkic |
-| `THR` | `throttle.md` | ograniczanie prób, blokady, wyliczanie kont | 5 | THR-001–005 przyjęte, reszta szkic |
-| `MFA` | `totp.md` | TOTP, kody zapasowe | 6 | szkic |
+| `THR` | `throttle.md` | ograniczanie prób, blokady, wyliczanie kont | 5 | THR-001–006 przyjęte, THR-007 szkic |
+| `MFA` | `totp.md` | TOTP, kody zapasowe | 6, 7 | MFA-001–009 przyjęte, MFA-010 szkic |
 | `RST` | `reset.md` | odzyskiwanie i reset przez administratora | 7 | szkic |
 | `REA` | `reauth.md` | ponowne uwierzytelnienie | 8 | szkic |
 | `EVT` | `events.md` | kody zdarzeń | 7 | szkic |

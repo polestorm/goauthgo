@@ -400,3 +400,112 @@ func (s *Store) ResetAttempts(ctx context.Context, k store.AttemptKey) error {
 func (s *Store) DeleteAttemptsBefore(ctx context.Context, t time.Time) (int, error) {
 	return count(s.db.ExecContext(ctx, `DELETE FROM goauthgo_attempts WHERE last_at < $1 AND NOT locked`, t.UTC()))
 }
+
+// PutTOTP implements [store.Factors].
+func (s *Store) PutTOTP(ctx context.Context, t store.TOTP) error {
+	if t.AccountID == "" || len(t.Secret) == 0 {
+		return store.Fail(store.CodeInvalid, "the generator needs an account ID and a secret", nil)
+	}
+	_, err := s.db.ExecContext(ctx, `INSERT INTO goauthgo_totp
+		(account_id, secret, algorithm, digits, period, confirmed, last_step, created_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		ON CONFLICT (account_id) DO UPDATE SET secret = EXCLUDED.secret, algorithm = EXCLUDED.algorithm,
+			digits = EXCLUDED.digits, period = EXCLUDED.period, confirmed = EXCLUDED.confirmed,
+			last_step = EXCLUDED.last_step, created_at = EXCLUDED.created_at`,
+		t.AccountID, t.Secret, t.Algorithm, t.Digits, t.Period, t.Confirmed, t.LastStep, t.CreatedAt.UTC())
+	if err != nil {
+		if sqlState(err) == foreignKeyViolation {
+			return notFound("the account of the generator")
+		}
+		return failure(err)
+	}
+	return nil
+}
+
+// TOTP implements [store.Factors].
+func (s *Store) TOTP(ctx context.Context, accountID string) (store.TOTP, error) {
+	var t store.TOTP
+	err := s.db.QueryRowContext(ctx, `SELECT account_id, secret, algorithm, digits, period, confirmed, last_step, created_at
+		FROM goauthgo_totp WHERE account_id = $1`, accountID).
+		Scan(&t.AccountID, &t.Secret, &t.Algorithm, &t.Digits, &t.Period, &t.Confirmed, &t.LastStep, &t.CreatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return store.TOTP{}, notFound("the generator")
+	}
+	if err != nil {
+		return store.TOTP{}, failure(err)
+	}
+	return t, nil
+}
+
+// DeleteTOTP implements [store.Factors].
+func (s *Store) DeleteTOTP(ctx context.Context, accountID string) error {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM goauthgo_totp WHERE account_id = $1`, accountID); err != nil {
+		return failure(err)
+	}
+	return nil
+}
+
+// UseTOTPStep implements [store.Factors]. The comparison with the stored period is part of the statement, so
+// the database decides which of several concurrent callers succeeds.
+func (s *Store) UseTOTPStep(ctx context.Context, accountID string, step int64, confirm bool) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE goauthgo_totp SET last_step = $2, confirmed = confirmed OR $3
+		WHERE account_id = $1 AND last_step < $2`, accountID, step, confirm)
+	if err != nil {
+		return failure(err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return failure(err)
+	}
+	if n == 1 {
+		return nil
+	}
+	if _, err := s.TOTP(ctx, accountID); err != nil {
+		return err
+	}
+	return store.Fail(store.CodeConflict, "a code of this period was already accepted", nil)
+}
+
+// ReplaceBackupCodes implements [store.Factors].
+func (s *Store) ReplaceBackupCodes(ctx context.Context, accountID string, codes []store.CodeHash) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return failure(err)
+	}
+	defer tx.Rollback()
+	var exists bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM goauthgo_accounts WHERE id = $1)`, accountID).Scan(&exists); err != nil {
+		return failure(err)
+	}
+	if !exists {
+		return notFound("the account of the backup codes")
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM goauthgo_backup_codes WHERE account_id = $1`, accountID); err != nil {
+		return failure(err)
+	}
+	for _, c := range codes {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO goauthgo_backup_codes (account_id, code_hash) VALUES ($1, $2)
+			ON CONFLICT DO NOTHING`, accountID, c[:]); err != nil {
+			return failure(err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return failure(err)
+	}
+	return nil
+}
+
+// UseBackupCode implements [store.Factors].
+func (s *Store) UseBackupCode(ctx context.Context, accountID string, code store.CodeHash) error {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM goauthgo_backup_codes WHERE account_id = $1 AND code_hash = $2`, accountID, code[:])
+	return affected(res, err, "the backup code")
+}
+
+// CountBackupCodes implements [store.Factors].
+func (s *Store) CountBackupCodes(ctx context.Context, accountID string) (int, error) {
+	var n int
+	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM goauthgo_backup_codes WHERE account_id = $1`, accountID).Scan(&n); err != nil {
+		return 0, failure(err)
+	}
+	return n, nil
+}

@@ -23,14 +23,14 @@ const modulePath = "github.com/polestorm/goauthgo"
 // publicPackages to pakiety biblioteki z publicznym API; każdy ma wzorzec api/<pakiet>.txt. Nowy pakiet dopisuje
 // się tutaj w etapie, który go tworzy (docs/design.md, docs/roadmap.md).
 var publicPackages = []string{
-	"csrf", "flow", "httpauth", "memstore", "password", "session", "sqlstore", "store", "storetest", "throttle",
+	"csrf", "flow", "httpauth", "memstore", "password", "session", "sqlstore", "store", "storetest", "throttle", "totp",
 }
 
 // libraryPackages to wszystkie pakiety biblioteki (bez narzędzi testów i bez cmd/): ich importy pilnuje
 // TestNoIOImports.
 var libraryPackages = []string{
 	"csrf", "flow", "httpauth", "internal/argon2", "internal/blake2b", "memstore", "password", "session", "sqlstore",
-	"store", "storetest", "throttle",
+	"store", "storetest", "throttle", "totp",
 }
 
 // moduleImports mówi, które pakiety modułu wolno importować każdemu pakietowi biblioteki: zależności idą tylko
@@ -44,7 +44,7 @@ var moduleImports = map[string][]string{
 	"session":         {"store"},
 	"httpauth":        {"csrf", "session"},
 	"throttle":        {"store"},
-	"flow":            {"password", "session", "store", "throttle"},
+	"flow":            {"password", "session", "store", "throttle", "totp"},
 }
 
 // packageImports to wyjątki od allowedImports dla pojedynczych pakietów: sqlstore dostaje od aplikacji otwarte
@@ -64,9 +64,9 @@ var httpPackages = []string{"httpauth", "csrf", "session", "flow"}
 // Nie ma tu fmt ani log (wciągają os), os, net, syscall, unsafe, math/rand. net/http: patrz httpPackages.
 var allowedImports = map[string]bool{
 	"bytes": true, "context": true, "crypto/hmac": true, "crypto/rand": true, "crypto/sha1": true,
-	"crypto/sha256": true, "crypto/subtle": true, "encoding/base32": true, "encoding/base64": true,
+	"crypto/sha256": true, "crypto/sha512": true, "crypto/subtle": true, "encoding/base32": true, "encoding/base64": true,
 	"embed":           true, // dane wkompilowane w binarkę, bez czytania plików w czasie działania
-	"encoding/binary": true, "encoding/hex": true, "errors": true, "math/bits": true, "net/url": true,
+	"encoding/binary": true, "encoding/hex": true, "errors": true, "hash": true, "math/bits": true, "net/url": true,
 	"runtime": true, "slices": true, "strconv": true, "strings": true, "sync": true, "time": true, "unicode": true,
 	"unicode/utf8": true,
 }

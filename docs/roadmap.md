@@ -10,11 +10,33 @@ Szacunki z 2026-11-30, w godzinach pracy z asystentem; do potwierdzenia razem z 
 | 3 | sesje, ciasteczka, magazyn (interfejsy, `memstore`, `sqlstore` według ADR 0005) | 6–9 h | zrobiony 2026-12-04 |
 | 4 | CSRF i pośrednik `httpauth` (HTMX) | 3–5 h | zrobiony 2026-12-04 |
 | 5 | ograniczanie prób, blokady, brak wyliczania kont | 4–6 h | zrobiony 2026-12-07 |
-| 6 | TOTP i kody zapasowe | 4–6 h | — |
+| 6 | TOTP i kody zapasowe | 4–6 h | zrobiony 2026-12-07 |
 | 7 | reset hasła, operacje administratora, ponowne przypisanie adresu, zdarzenia | 4–6 h | — |
 | 8 | ponowne uwierzytelnienie i adapter `gosigngo` | 2–3 h | — |
 | 9 | utwardzanie i odbiór: katalog ataków, ZAP, fuzzing, kalibracja Argon2id, pakiet dowodów | 5–8 h | — |
 | | **razem** | **42–64 h** | |
+
+## Etap 6: co powstało (2026-12-07)
+
+- `totp`: HOTP i TOTP (RFC 4226, RFC 6238; SHA-1, SHA-256, SHA-512; 6 albo 8 cyfr), sprawdzanie kodu w oknie
+  w czasie stałym, sekret 160 bitów, adres `otpauth://` (budowanie i odczyt), `FuzzParseOTPAuth`. Wektory obu RFC
+  są wycinane z pobranych tekstów.
+- `store.Factors`: generator TOTP konta (z okresem ostatnio przyjętego kodu) i skróty kodów zapasowych;
+  implementacja w `memstore` i `sqlstore` (migracja 3: `goauthgo_totp`, `goauthgo_backup_codes`), przypadki
+  w `storetest`, także na równoczesne użycie jednego kodu.
+- `flow`: `Login` przyjmuje `Credentials` z kodem i dla konta z potwierdzonym generatorem daje sesję dopiero po
+  haśle i kodzie; `EnrollTOTP`, `ConfirmTOTP`, `NewBackupCodes`, `DisableTOTP`, `RemoveTOTP`, `SecondFactorOf`.
+  Operacje na składniku wymagają uwierzytelnienia sprzed najwyżej 10 minut. Sekret można szyfrować funkcjami
+  aplikacji (`Seal`, `Open`).
+- `cmd/demo`: zapis aplikacji uwierzytelniającej, kody zapasowe, logowanie z kodem, wyłączenie.
+- Przyjęte wymagania: `MFA-001`–`MFA-009`, `THR-006`. Nowe pytanie otwarte 13 (domyślne okno kodu wobec ASVS
+  V6.5.5).
+- Czego nie ma: zdarzeń dla ścieżki audytu (etap 7), polityki „drugi składnik wymagany” (`MFA-010`, etap 7),
+  operacji ponownego uwierzytelnienia (etap 8; dziś wymóg niedawnego uwierzytelnienia spełnia ponowne
+  logowanie), rysowania kodu QR (aplikacja, np. `gobarcodego`). Logowanie z kodem wymaga podania hasła i kodu
+  w jednym żądaniu, więc formularz pyta o hasło drugi raz. Kod zapasowy ma 24 znaki: jest długi do przepisania,
+  ale dzięki temu wystarcza zwykły skrót. `FuzzParseOTPAuth` miał tylko lokalny przebieg sprawdzający (60 s,
+  2 procesy, bez znalezisk).
 
 ## Etap 5: co powstało (2026-12-07)
 

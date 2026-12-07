@@ -4,12 +4,12 @@ Authentication for server-rendered Go web applications with local accounts: pass
 CSRF protection, throttling and lockout, TOTP, password reset and re-authentication before an electronic signature.
 Written from NIST SP 800-63B, the OWASP ASVS and the RFCs. No cgo, no dependencies outside the Go standard library.
 
-**Status: stage 5 of 9 done (2026-12-07). The package `password` hashes and verifies passwords with Argon2id,
+**Status: stage 6 of 9 done (2026-12-07). The package `password` hashes and verifies passwords with Argon2id,
 checks new passwords against a policy and a list of common passwords, and limits concurrent hashing. The package
 `session` issues and checks session cookies, `sqlstore` keeps accounts and sessions in PostgreSQL, and `csrf`
 with the middleware `httpauth` refuse forged requests and guard the pages of signed-in users, also for HTMX.
-`throttle` limits failed attempts and `flow.Login` ties the parts into one sign-in operation. TOTP, password
-reset, account management and security events are not written yet.** Do not use it in production: there are no security events for an audit trail yet and the Argon2id parameters
+`throttle` limits failed attempts, `totp` implements one-time codes, and `flow` ties the parts into sign-in
+with an optional second factor. Password reset, account management and security events are not written yet.** Do not use it in production: there are no security events for an audit trail yet and the Argon2id parameters
 are not calibrated.
 
 ```go
@@ -69,7 +69,8 @@ form itself has no token and relies on the origin check, and multipart forms mus
 Signing in is one call that applies the limits on failed attempts, verifies the password and starts the session:
 
 ```go
-s, err := f.Login(ctx, w, r, login, pw) // flow.Flow; *flow.Error with login-failed, login-wait, login-locked, ...
+s, err := f.Login(ctx, w, r, flow.Credentials{Login: login, Password: pw, Code: code})
+// *flow.Error with login-failed, login-second-factor-required, login-code-failed, login-wait, login-locked, ...
 ```
 
 After three free attempts every further failure on a login makes the next try wait, from 30 seconds doubling up
@@ -79,6 +80,18 @@ get the same answer in comparable time: in a test the median answer took 34.3 ms
 35.0 ms for a missing one ([how it was measured](docs/testing.md)). Known limits: anyone who knows a login can
 delay its owner, and with the default policy lock the password after almost four days of continuous attempts;
 an account whose hash still has older parameters answers in a different time until its owner signs in.
+
+The second factor is TOTP (RFC 6238), the codes of authenticator applications, with ten single-use backup codes:
+
+```go
+e, err := f.EnrollTOTP(ctx, s)                    // e.URI is the otpauth:// address to show as a QR code
+codes, err := f.ConfirmTOTP(ctx, w, r, s, typed)  // in force after one right code; returns the backup codes
+```
+
+HOTP and TOTP pass every test value of RFC 4226 and RFC 6238. A code is accepted once, in a window of one period
+each way. Known limits: TOTP is not phishing-resistant; with the default window a code is accepted for up to 90
+seconds, longer than the 30 seconds of ASVS V6.5.5 ([open question 13](docs/adr/open-questions.md)); the
+application draws the QR code itself; backup codes are 24 characters long.
 
 Argon2id and BLAKE2b are written in this module from RFC 9106 and RFC 7693. They pass every test vector of both
 documents, and Argon2id gives the same output as `golang.org/x/crypto/argon2` v0.59.0 on 100,000 random inputs

@@ -36,3 +36,8 @@ Każdy wpis: wersja, data, klasa wpływu (format danych / zachowanie / dokumenta
   z typami `AttemptKey` i `AttemptCount` (rozszerza `store.Store`: własne implementacje magazynu muszą go dodać),
   jedenaście nowych kodów (`throttle-…`, `login-…`, `flow-…`). Klasa: format danych (migracja 2 `sqlstore`:
   tabela `goauthgo_attempts`) i zachowanie. Dotknięte wymagania: `THR-001`–`THR-005`, `PWD-015` (przyjęte).
+- 2026-12-07: etap 6. Nowy pakiet publiczny `totp`; interfejs `store.Factors` z typami `TOTP` i `CodeHash`
+  (rozszerza `store.Store`); w `flow` zmiana sygnatury `Login` (argument `Credentials` zamiast loginu i hasła),
+  nowe operacje na drugim składniku i nowe pola konfiguracji; sześć nowych kodów. Klasa: format danych (migracja
+  3 `sqlstore`: tabele `goauthgo_totp` i `goauthgo_backup_codes`; kod zapasowy 24 znaki Base32) i zachowanie.
+  Dotknięte wymagania: `MFA-001`–`MFA-009`, `THR-006` (przyjęte).

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"html"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -8,8 +9,10 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/polestorm/goauthgo/password"
+	"github.com/polestorm/goauthgo/totp"
 )
 
 const testPassword = "kq zielony tramwaj 2026"
@@ -173,5 +176,75 @@ func TestThrottledSignIn(t *testing.T) {
 	resp, page := b.do("POST", "/login", url.Values{"login": {demoLogin}, "password": {testPassword}})
 	if resp.StatusCode != http.StatusTooManyRequests || resp.Header.Get("Retry-After") == "" || !strings.Contains(page, "Too many failed attempts") || len(b.cookies) != 0 {
 		t.Errorf("the fifth attempt: %d, Retry-After %q, cookies %v", resp.StatusCode, resp.Header.Get("Retry-After"), b.cookies)
+	}
+}
+
+var (
+	otpauthText = regexp.MustCompile(`<code id="otpauth">([^<]+)</code>`)
+	backupText  = regexp.MustCompile(`<li><code>([A-Z2-7-]{29})</code></li>`)
+)
+
+// Drugi składnik w aplikacji: zapis generatora, potwierdzenie kodem, kody zapasowe, logowanie z kodem i bez,
+// wyłączenie.
+func TestSecondFactorFlow(t *testing.T) {
+	b := newBrowser(t, nil)
+	signIn := func(code string) (*http.Response, string) {
+		return b.do("POST", "/login", url.Values{"login": {demoLogin}, "password": {testPassword}, "code": {code}})
+	}
+	token := func() string {
+		_, page := b.do("GET", "/account", nil)
+		m := tokenField.FindStringSubmatch(page)
+		if m == nil {
+			t.Fatalf("no CSRF token on the account page: %q", page)
+		}
+		return m[1]
+	}
+	if resp, _ := signIn(""); resp.StatusCode != http.StatusSeeOther {
+		t.Fatalf("sign-in: %d", resp.StatusCode)
+	}
+	resp, page := b.do("POST", "/account/totp/enroll", url.Values{"csrf_token": {token()}})
+	m := otpauthText.FindStringSubmatch(page)
+	if resp.StatusCode != http.StatusOK || m == nil {
+		t.Fatalf("enroll: %d %q", resp.StatusCode, page)
+	}
+	key, err := totp.ParseURI(html.UnescapeString(m[1]))
+	if err != nil || key.Account != demoLogin {
+		t.Fatalf("the address on the page: %q, %v", m[1], err)
+	}
+	if resp, page := b.do("POST", "/account/totp/confirm", url.Values{"csrf_token": {token()}, "code": {"000000"}}); resp.StatusCode != http.StatusConflict || !strings.Contains(page, "not right") {
+		t.Errorf("confirmation with a wrong code: %d", resp.StatusCode)
+	}
+	resp, page = b.do("POST", "/account/totp/confirm", url.Values{"csrf_token": {token()}, "code": {totp.At(key.Secret, time.Now(), totp.Params{})}})
+	codes := backupText.FindAllStringSubmatch(page, -1)
+	if resp.StatusCode != http.StatusOK || len(codes) != 10 {
+		t.Fatalf("confirmation: %d, %d backup codes, %q", resp.StatusCode, len(codes), page)
+	}
+	if _, page := b.do("GET", "/account", nil); !strings.Contains(page, "Second factor: on, 10 backup codes left") || !strings.Contains(html.UnescapeString(page), "password+totp") {
+		t.Errorf("the account page after confirmation: %q", page)
+	}
+	b.do("POST", "/logout", url.Values{"csrf_token": {token()}})
+
+	// logowanie: bez kodu pytanie o kod, ze złym odmowa, z kodem zapasowym wejście
+	if resp, page := signIn(""); resp.StatusCode != http.StatusUnauthorized || !strings.Contains(page, "second factor") || len(b.cookies) != 0 {
+		t.Errorf("sign-in without a code: %d", resp.StatusCode)
+	}
+	if resp, page := signIn("AAAA-AAAA-AAAA-AAAA-AAAA-AAAA"); resp.StatusCode != http.StatusUnauthorized || !strings.Contains(page, "code is not right") {
+		t.Errorf("sign-in with a wrong backup code: %d", resp.StatusCode)
+	}
+	if resp, _ := signIn(codes[0][1]); resp.StatusCode != http.StatusSeeOther {
+		t.Fatalf("sign-in with a backup code: %d", resp.StatusCode)
+	}
+	if _, page := b.do("GET", "/account", nil); !strings.Contains(page, "9 backup codes left") || !strings.Contains(html.UnescapeString(page), "password+backup") {
+		t.Errorf("the account page after a backup code: %q", page)
+	}
+	if resp, _ := b.do("POST", "/account/totp/disable", url.Values{"csrf_token": {token()}}); resp.StatusCode != http.StatusSeeOther {
+		t.Errorf("disable: %d", resp.StatusCode)
+	}
+	if _, page := b.do("GET", "/account", nil); !strings.Contains(page, "Second factor: off") {
+		t.Errorf("the account page after disabling: %q", page)
+	}
+	// operacje na składniku bez tokenu CSRF są odrzucane
+	if resp, _ := b.do("POST", "/account/totp/enroll", nil); resp.StatusCode != http.StatusForbidden {
+		t.Errorf("enroll without the CSRF token: %d", resp.StatusCode)
 	}
 }

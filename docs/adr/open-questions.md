@@ -52,3 +52,13 @@ Pytanie 12 powstało w etapie 1 (2026-12-01).
     odświeżania z każdą wersją Unicode); (c) rezygnacja z NFC i porównywanie bajtów. Rekomendacja: (a) dla haseł
     już teraz (tak zapisano `PWD-007`), a dla identyfikatora logowania decyzja przed etapem 3, z rekomendacją (a)
     i ostrzeżeniem w dokumentacji, że bez normalizacji dwa zapisy tego samego adresu to dwa identyfikatory.
+
+Pytanie 13 powstało w etapie 6 (2026-12-07).
+
+13. **Domyślne okno kodu TOTP.** ADR 0001 pkt 6 mówi „okno ±1 krok”, co zgadza się z RFC 6238 pkt 5.2 i NIST
+    pkt 3.1.4.2, ale kod jest wtedy przyjmowany do 90 s od początku swojego okresu, a ASVS V6.5.5 mówi o czasie
+    życia najwyżej 30 s. Możliwości wartości domyślnej: (a) ±1 okres (jak w ADR 0001; toleruje zegar telefonu
+    odchylony o pół minuty w obie strony); (b) bieżący i poprzedni okres (toleruje wpisywanie i opóźnienie, nie
+    toleruje spieszącego zegara; kod do 60 s); (c) tylko bieżący okres (ścisłe ASVS; użytkownik, który wpisze kod
+    w ostatniej sekundzie, dostanie odmowę). Stan: zaimplementowano (a) z opcją (c); (b) wymagałoby okna
+    niesymetrycznego. Rekomendacja: (a), z uzasadnieniem odstępstwa od ASVS w dokumentacji dla audytora.

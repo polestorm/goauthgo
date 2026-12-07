@@ -26,5 +26,5 @@ func Example() {
 func ExampleSchema() {
 	fmt.Println(len(sqlstore.Schema()), "migrations")
 	// Output:
-	// 2 migrations
+	// 3 migrations
 }

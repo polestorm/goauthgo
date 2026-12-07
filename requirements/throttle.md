@@ -13,12 +13,17 @@ i V6.3.8 (brzmienie sprawdzone 2026-12-07).
 | THR-004 | Udane uwierzytelnienie zeruje licznik użytego składnika; licznika adresu nie zeruje. |
 | THR-005 | Odpowiedź na nieudane logowanie jest taka sama dla loginu bez konta, konta zablokowanego, zamkniętego, bez hasła i dla błędnego hasła: ten sam kod i komunikat oraz jedno haszowanie w każdym przypadku (skrót atrapy o bieżących parametrach), więc czas odpowiedzi jest porównywalny (test: mediany różnią się mniej niż dwukrotnie). Liczniki są prowadzone według loginu, więc opóźnienia i blokady też nie zdradzają, czy konto istnieje. Znane ograniczenie: konto ze skrótem o parametrach innych niż bieżące odpowiada w innym czasie do pierwszego udanego logowania właściciela. |
 
+Przyjęte w etapie 6 (2026-12-07), z drugim składnikiem.
+
+| Id | Wymaganie |
+|---|---|
+| THR-006 | Błędne kody jednorazowe i błędne kody zapasowe są liczone tym samym mechanizmem co hasła, osobnymi licznikami na konto (`totp`, `backup`) i na adres: opóźnienia, blokada po limicie, zerowanie po sukcesie. Blokada kodu jednorazowego nie blokuje kodów zapasowych ani hasła. Tokeny resetu i ponowne uwierzytelnienie dostaną swoje liczniki w etapach 7 i 8 (`RST`, `REA`). |
+
 Status: szkic
 
-Szkice z etapu 0 (2026-11-30); `THR-006` należy do etapów 6–8, `THR-007` do przeglądu dokumentacji w etapie 9.
+Szkic z etapu 0 (2026-11-30); `THR-007` należy do przeglądu dokumentacji w etapie 9.
 Prośba o reset hasła z `THR-005` w pierwotnym brzmieniu należy do `RST` (etap 7).
 
 | Id | Wymaganie |
 |---|---|
-| THR-006 | Te same liczniki i limity obejmują kody TOTP, kody zapasowe, tokeny resetu i ponowne uwierzytelnienie. |
 | THR-007 | Dokumentacja opisuje każdy mechanizm ograniczania prób, jego parametry, wartości domyślne i sposób ochrony przed złośliwym blokowaniem kont. |

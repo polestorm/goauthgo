@@ -30,6 +30,7 @@ import (
 	"github.com/polestorm/goauthgo/session"
 	"github.com/polestorm/goauthgo/store"
 	"github.com/polestorm/goauthgo/throttle"
+	"github.com/polestorm/goauthgo/totp"
 )
 
 // Code is the stable identifier of an outcome of an operation.
@@ -48,6 +49,17 @@ const (
 	CodeBusy Code = "login-busy"
 	// CodeUnavailable: a store failed; Err holds the cause. Nobody was signed in.
 	CodeUnavailable Code = "login-unavailable"
+	// CodeSecondFactor: the password is right and the account has a second factor, but no code was given. Ask
+	// for the code and call Login again with the password and the code.
+	CodeSecondFactor Code = "login-second-factor-required"
+	// CodeCodeFailed: the password is right, but the one-time code or backup code is not, or was already used.
+	CodeCodeFailed Code = "login-code-failed"
+	// CodeReauth: the operation needs a session in which the user authenticated recently; sign in again.
+	CodeReauth Code = "reauth-required"
+	// CodeTOTPEnabled: the account already has a confirmed one-time password generator; disable it first.
+	CodeTOTPEnabled Code = "totp-already-enabled"
+	// CodeTOTPNotEnrolled: the account has no generator waiting for confirmation, or none at all.
+	CodeTOTPNotEnrolled Code = "totp-not-enrolled"
 	// CodeMethod: the operation changes state and was called for a request with the method GET, HEAD or
 	// OPTIONS.
 	CodeMethod Code = "flow-method"
@@ -63,6 +75,9 @@ type Error struct {
 	Message string
 	// RetryAfter is how long to wait when Code is CodeWait.
 	RetryAfter time.Duration
+	// Factor names the factor that is delayed or locked when Code is CodeWait or CodeLocked: "password", "totp"
+	// or "backup".
+	Factor string
 	// Err is the underlying error when Code is CodeUnavailable, otherwise nil.
 	Err error
 }
@@ -81,9 +96,28 @@ func unavailable(err error) *Error {
 	return &Error{Code: CodeUnavailable, Message: "signing in is not possible at the moment", Err: err}
 }
 
-// FactorPassword is the name under which failed password attempts are counted and which a session started by
-// [Flow.Login] carries as its method.
-const FactorPassword = "password"
+// The names under which failed attempts are counted.
+const (
+	// FactorPassword counts wrong passwords of a login.
+	FactorPassword = "password"
+	// FactorTOTP counts wrong one-time codes of an account.
+	FactorTOTP = "totp"
+	// FactorBackup counts wrong backup codes of an account.
+	FactorBackup = "backup"
+)
+
+// The methods a session started by [Flow.Login] carries.
+const (
+	// MethodPassword: the password alone.
+	MethodPassword = "password"
+	// MethodPasswordTOTP: the password and a one-time code.
+	MethodPasswordTOTP = "password+totp"
+	// MethodPasswordBackup: the password and a backup code.
+	MethodPasswordBackup = "password+backup"
+)
+
+// DefaultFreshFor is how recently the user must have authenticated to change the second factor.
+const DefaultFreshFor = 10 * time.Minute
 
 // Config configures a [Flow]. Accounts, Hasher, Limiter and Sessions are required.
 type Config struct {
@@ -105,6 +139,26 @@ type Config struct {
 	Address func(r *http.Request) string
 	// Now is the clock. Nil means time.Now.
 	Now func() time.Time
+
+	// Factors holds the second factors. Nil means the application has none: Login never asks for a code and
+	// the operations on the second factor fail with CodeInvalid.
+	Factors store.Factors
+	// Issuer is the name of the service that authenticator applications show next to the account.
+	Issuer string
+	// TOTP are the parameters of new one-time password generators. The zero value means the defaults of the
+	// package totp.
+	TOTP totp.Params
+	// TOTPWindow is how many periods before and after the current one a code is accepted for. Zero means 1; a
+	// negative value means only the current period.
+	TOTPWindow int
+	// Seal and Open, when not nil, are applied to the secret of a generator before it is stored and after it
+	// is read, so that the application can keep it encrypted at rest with a key that is not in the database.
+	// Give both or neither.
+	Seal func(secret []byte) ([]byte, error)
+	Open func(stored []byte) ([]byte, error)
+	// FreshFor is how recently the user must have authenticated to set up or remove the second factor or to
+	// get new backup codes. Zero means [DefaultFreshFor].
+	FreshFor time.Duration
 }
 
 // Flow runs the operations. It is safe for concurrent use.
@@ -117,6 +171,14 @@ type Flow struct {
 	address   func(*http.Request) string
 	now       func() time.Time
 	decoy     string // hasz, z którym porównujemy hasło, gdy nie ma konta do sprawdzenia
+
+	factors store.Factors
+	issuer  string
+	totp    totp.Params
+	window  int
+	seal    func([]byte) ([]byte, error)
+	open    func([]byte) ([]byte, error)
+	fresh   time.Duration
 }
 
 // New returns a Flow. It hashes one random password with the parameters of the Hasher, to have something to
@@ -129,6 +191,21 @@ func New(ctx context.Context, c Config) (*Flow, error) {
 	f := &Flow{
 		accounts: c.Accounts, hasher: c.Hasher, limiter: c.Limiter, sessions: c.Sessions,
 		normalize: c.NormalizeLogin, address: c.Address, now: c.Now,
+		factors: c.Factors, issuer: c.Issuer, window: c.TOTPWindow, seal: c.Seal, open: c.Open, fresh: c.FreshFor,
+	}
+	var ok bool
+	if f.totp, ok = c.TOTP.Normalized(); !ok || (c.Seal == nil) != (c.Open == nil) || c.FreshFor < 0 ||
+		c.TOTPWindow > totp.MaxWindow || strings.Contains(c.Issuer, ":") {
+		return nil, fail(CodeInvalid, "the configuration of the second factor is not usable")
+	}
+	switch {
+	case f.window == 0:
+		f.window = 1
+	case f.window < 0:
+		f.window = 0
+	}
+	if f.fresh == 0 {
+		f.fresh = DefaultFreshFor
 	}
 	if f.address == nil {
 		f.address = remoteHost
@@ -166,15 +243,32 @@ func safeMethod(r *http.Request) bool {
 
 func failed() *Error { return fail(CodeFailed, "the login or the password is not right") }
 
-// Login signs a user in with a login and a password and sets the session cookie on w. It returns the new
-// session, or an [*Error]: [CodeFailed] when the login or the password is not right or the account may not sign
-// in; [CodeWait] or [CodeLocked] when there were too many failed attempts; [CodeBusy]; [CodeUnavailable].
-// On any error no session is started and no cookie is set. Show the same message for CodeFailed whatever the
-// login was.
+// Credentials are what a user gives to sign in.
+type Credentials struct {
+	// Login is the login identifier.
+	Login string
+	// Password is the password.
+	Password string
+	// Code is the one-time code of the authenticator application or a backup code. It is needed only when the
+	// account has a second factor; spaces and dashes in it are ignored.
+	Code string
+}
+
+// Login signs a user in and sets the session cookie on w. It returns the new session, or an [*Error]:
+// [CodeFailed] when the login or the password is not right or the account may not sign in; [CodeSecondFactor]
+// when the password is right but the account needs a code and none was given; [CodeCodeFailed] when the code is
+// not right; [CodeWait] or [CodeLocked] when there were too many failed attempts; [CodeBusy];
+// [CodeUnavailable]. On any error no session is started and no cookie is set. Show the same message for
+// CodeFailed whatever the login was.
+//
+// An account with a confirmed one-time password generator gets a session only after both the password and a
+// code were checked in the same call. A one-time code is accepted once; a backup code works once and replaces
+// the one-time code.
 //
 // After a successful sign-in a hash that was made with other parameters than the current ones is replaced; a
 // failure to store the new hash does not fail the sign-in.
-func (f *Flow) Login(ctx context.Context, w http.ResponseWriter, r *http.Request, login, pw string) (*session.Session, error) {
+func (f *Flow) Login(ctx context.Context, w http.ResponseWriter, r *http.Request, c Credentials) (*session.Session, error) {
+	login, pw := c.Login, c.Password
 	if safeMethod(r) {
 		return nil, fail(CodeMethod, "signing in must not be done with a GET, HEAD or OPTIONS request")
 	}
@@ -189,16 +283,7 @@ func (f *Flow) Login(ctx context.Context, w http.ResponseWriter, r *http.Request
 		address = ""
 	}
 	if err := f.limiter.Begin(ctx, FactorPassword, login, address); err != nil {
-		var te *throttle.Error
-		if errors.As(err, &te) {
-			switch te.Code {
-			case throttle.CodeWait:
-				return nil, &Error{Code: CodeWait, Message: "too many failed attempts; wait before trying again", RetryAfter: te.RetryAfter}
-			case throttle.CodeLocked:
-				return nil, fail(CodeLocked, "the password is locked after too many failed attempts")
-			}
-		}
-		return nil, unavailable(err)
+		return nil, throttled(err, FactorPassword)
 	}
 
 	// od tej chwili próba jest policzona; każda droga kończy się porażką albo wyzerowaniem licznika
@@ -229,17 +314,48 @@ func (f *Flow) Login(ctx context.Context, w http.ResponseWriter, r *http.Request
 	if err := f.limiter.Succeed(ctx, FactorPassword, login); err != nil {
 		return nil, unavailable(err)
 	}
+	method := MethodPassword
+	if f.factors != nil {
+		gen, err := f.factors.TOTP(ctx, id)
+		if err != nil && !isNotFound(err) {
+			return nil, unavailable(err)
+		}
+		if err == nil && gen.Confirmed {
+			if method, err = f.secondFactor(ctx, gen, c.Code, address); err != nil {
+				return nil, err
+			}
+		}
+	}
 	if f.hasher.NeedsRehash(hash) {
 		if fresh, err := f.hasher.Hash(ctx, pw); err == nil {
 			// nieudany zapis nie unieważnia logowania; następne logowanie spróbuje ponownie
 			f.accounts.SetPassword(ctx, id, fresh, acc.MustChangePassword, acc.PasswordChangedAt)
 		}
 	}
-	s, err := f.sessions.Start(ctx, w, r, session.Start{AccountID: id, Method: FactorPassword, Address: address})
+	s, err := f.sessions.Start(ctx, w, r, session.Start{AccountID: id, Method: method, Address: address})
 	if err != nil {
 		return nil, unavailable(err)
 	}
 	return s, nil
+}
+
+// throttled zamienia odmowę ogranicznika na błąd operacji.
+func throttled(err error, factor string) *Error {
+	var te *throttle.Error
+	if errors.As(err, &te) {
+		switch te.Code {
+		case throttle.CodeWait:
+			return &Error{Code: CodeWait, Message: "too many failed attempts; wait before trying again", RetryAfter: te.RetryAfter, Factor: factor}
+		case throttle.CodeLocked:
+			return &Error{Code: CodeLocked, Message: "the factor is locked after too many failed attempts", Factor: factor}
+		}
+	}
+	return unavailable(err)
+}
+
+func isNotFound(err error) bool {
+	var e *store.Error
+	return errors.As(err, &e) && e.Code == store.CodeNotFound
 }
 
 // Logout ends the session of the request and tells the browser to delete the cookie. A request without a

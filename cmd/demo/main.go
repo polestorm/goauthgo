@@ -1,9 +1,10 @@
 // Command demo is the demonstration application of goauthgo: a server-rendered net/http application with local
 // accounts that the end-to-end tests and the OWASP ZAP scan run against (criteria K3 and K8, ADR 0001).
 //
-// As of stage 5 it signs a user in with a password through flow.Login, with limits on failed attempts, keeps the
+// As of stage 6 it signs a user in with a password through flow.Login, with limits on failed attempts, keeps the
 // session in a cookie, protects the pages of the account, refuses forged requests and shows one HTMX
-// interaction. TOTP, password reset and signing arrive with their stages (docs/roadmap.md); their routes answer 501 until then.
+// interaction, and lets the user set up an authenticator application with backup codes. Password reset and
+// signing arrive with their stages (docs/roadmap.md); their routes answer 501 until then.
 //
 // Usage:
 //
@@ -99,7 +100,6 @@ var pendingRoutes = []struct {
 	stage   int
 }{
 	{"POST /account/password", 7},
-	{"POST /account/totp", 6},
 	{"POST /reset", 7},
 	{"POST /sign", 8},
 }
@@ -132,6 +132,7 @@ func newApp(c config) (http.Handler, error) {
 	if a.flow, err = flow.New(ctx, flow.Config{
 		Accounts: a.accounts, Hasher: a.hasher, Limiter: limiter, Sessions: a.sessions,
 		NormalizeLogin: func(login string) string { return strings.ToLower(strings.TrimSpace(login)) },
+		Factors:        a.accounts, Issuer: "goauthgo demo",
 	}); err != nil {
 		return nil, err
 	}
@@ -152,6 +153,9 @@ func newApp(c config) (http.Handler, error) {
 	mux.HandleFunc("POST /logout", a.logout)
 	mux.Handle("GET /account", auth.Require(http.HandlerFunc(a.account)))
 	mux.Handle("POST /account/ping", auth.Require(http.HandlerFunc(a.ping)))
+	mux.Handle("POST /account/totp/enroll", auth.Require(http.HandlerFunc(a.totpEnroll)))
+	mux.Handle("POST /account/totp/confirm", auth.Require(http.HandlerFunc(a.totpConfirm)))
+	mux.Handle("POST /account/totp/disable", auth.Require(http.HandlerFunc(a.totpDisable)))
 	for _, r := range pendingRoutes {
 		mux.Handle(r.pattern, auth.Require(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			http.Error(w, "not implemented yet", http.StatusNotImplemented)
@@ -200,10 +204,13 @@ var pages = template.Must(template.New("pages").Parse(`
 {{if .Failed}}<p role="alert">The e-mail address or the password is not right.</p>{{end}}
 {{if .Busy}}<p role="alert">The server is busy. Try again in a moment.</p>{{end}}
 {{if .Wait}}<p role="alert">Too many failed attempts. Try again in {{.Wait}} seconds.</p>{{end}}
-{{if .Locked}}<p role="alert">Too many failed attempts. The password is locked until it is reset.</p>{{end}}
+{{if .Locked}}<p role="alert">Too many failed attempts. The password or the code is locked until it is reset.</p>{{end}}
+{{if .NeedCode}}<p role="alert">This account has a second factor. Type the password again together with the code from your authenticator application or a backup code.</p>{{end}}
+{{if .BadCode}}<p role="alert">The code is not right or was already used.</p>{{end}}
 <form method="post" action="/login">
 <p><label>E-mail <input type="email" name="login" autocomplete="username" required></label></p>
 <p><label>Password <input type="password" name="password" autocomplete="current-password" required></label></p>
+<p><label>Code (only with a second factor) <input type="text" name="code" autocomplete="one-time-code" inputmode="numeric"></label></p>
 <p><button type="submit">Sign in</button></p>
 </form>
 </body>
@@ -216,10 +223,38 @@ var pages = template.Must(template.New("pages").Parse(`
 {{if .HTMX}}<p><button hx-post="/account/ping" hx-target="#pong" hx-swap="innerHTML">Ask the server</button> <span id="pong"></span></p>
 <script src="/static/htmx.min.js"></script>
 {{else}}<p>htmx.min.js was not fetched, so the HTMX button is off.</p>{{end}}
+{{if .Notice}}<p role="alert">{{.Notice}}</p>{{end}}
+{{if .TOTP.Enabled}}<p>Second factor: on, {{.TOTP.BackupCodes}} backup codes left.</p>
+<form method="post" action="/account/totp/disable"><input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><button type="submit">Turn the second factor off</button></form>
+{{else}}<p>Second factor: off.</p>
+<form method="post" action="/account/totp/enroll"><input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><button type="submit">Set up an authenticator application</button></form>{{end}}
 <form method="post" action="/logout">
 <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
 <button type="submit">Sign out</button>
 </form>
+</body>
+</html>{{end}}
+
+{{define "enroll"}}{{template "head"}}
+<body>
+<h1>Set up an authenticator application</h1>
+<p>Add this account to the application by its address (as a QR code) or by typing the secret:</p>
+<p><code id="otpauth">{{.URI}}</code></p>
+<p>Secret: <code id="secret">{{.Secret}}</code></p>
+<form method="post" action="/account/totp/confirm">
+<input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+<p><label>Code shown by the application <input type="text" name="code" autocomplete="one-time-code" inputmode="numeric" required></label></p>
+<p><button type="submit">Confirm</button></p>
+</form>
+</body>
+</html>{{end}}
+
+{{define "codes"}}{{template "head"}}
+<body>
+<h1>Backup codes</h1>
+<p>The second factor is on. Keep these codes somewhere safe; each works once instead of the code from the application. They are shown only now.</p>
+<ul>{{range .Codes}}<li><code>{{.}}</code></li>{{end}}</ul>
+<p><a href="/account">Back to your account</a></p>
 </body>
 </html>{{end}}
 
@@ -267,7 +302,9 @@ func (a *app) loginPage(w http.ResponseWriter, r *http.Request) {
 // hasło i na nieznany adres jest ta sama.
 func (a *app) login(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
-	_, err := a.flow.Login(r.Context(), w, r, r.PostFormValue("login"), r.PostFormValue("password"))
+	_, err := a.flow.Login(r.Context(), w, r, flow.Credentials{
+		Login: r.PostFormValue("login"), Password: r.PostFormValue("password"), Code: r.PostFormValue("code"),
+	})
 	var fe *flow.Error
 	switch {
 	case err == nil:
@@ -278,6 +315,10 @@ func (a *app) login(w http.ResponseWriter, r *http.Request) {
 		seconds := int(fe.RetryAfter/time.Second) + 1
 		w.Header().Set("Retry-After", strconv.Itoa(seconds))
 		render(w, http.StatusTooManyRequests, "login", map[string]any{"Wait": seconds})
+	case fe.Code == flow.CodeSecondFactor:
+		render(w, http.StatusUnauthorized, "login", map[string]any{"NeedCode": true})
+	case fe.Code == flow.CodeCodeFailed:
+		render(w, http.StatusUnauthorized, "login", map[string]any{"BadCode": true})
 	case fe.Code == flow.CodeLocked:
 		render(w, http.StatusTooManyRequests, "login", map[string]any{"Locked": true})
 	case fe.Code == flow.CodeBusy || fe.Code == flow.CodeUnavailable:
@@ -296,16 +337,74 @@ func (a *app) logout(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *app) account(w http.ResponseWriter, r *http.Request) {
+	a.accountPage(w, r, http.StatusOK, "")
+}
+
+func (a *app) accountPage(w http.ResponseWriter, r *http.Request, status int, notice string) {
 	s := httpauth.Session(r)
 	acc, err := a.accounts.Account(r.Context(), s.AccountID)
 	if err != nil {
 		http.Error(w, "the account could not be read", http.StatusServiceUnavailable)
 		return
 	}
-	render(w, http.StatusOK, "account", map[string]any{
+	second, err := a.flow.SecondFactorOf(r.Context(), s.AccountID)
+	if err != nil {
+		http.Error(w, "the account could not be read", http.StatusServiceUnavailable)
+		return
+	}
+	render(w, status, "account", map[string]any{
 		"Login": acc.Login, "Method": s.Method, "Expires": s.ExpiresAt.Format("15:04:05"),
-		"CSRFToken": s.CSRFToken, "HTMX": a.htmx != nil,
+		"CSRFToken": s.CSRFToken, "HTMX": a.htmx != nil, "TOTP": second, "Notice": notice,
 	})
+}
+
+// notice zamienia odmowę operacji na drugim składniku na komunikat strony konta.
+func (a *app) notice(w http.ResponseWriter, r *http.Request, err error) {
+	var fe *flow.Error
+	if !errors.As(err, &fe) {
+		http.Error(w, "the operation failed", http.StatusInternalServerError)
+		return
+	}
+	text := map[flow.Code]string{
+		flow.CodeReauth:          "Sign out and in again first: this needs a recent sign-in.",
+		flow.CodeCodeFailed:      "The code is not right. Set up the application again.",
+		flow.CodeTOTPEnabled:     "The second factor is already on.",
+		flow.CodeTOTPNotEnrolled: "Start the set-up first.",
+		flow.CodeWait:            "Too many wrong codes. Wait a moment.",
+		flow.CodeLocked:          "Too many wrong codes.",
+	}[fe.Code]
+	if text == "" {
+		http.Error(w, "the operation is not possible at the moment", http.StatusServiceUnavailable)
+		return
+	}
+	a.accountPage(w, r, http.StatusConflict, text)
+}
+
+func (a *app) totpEnroll(w http.ResponseWriter, r *http.Request) {
+	s := httpauth.Session(r)
+	e, err := a.flow.EnrollTOTP(r.Context(), s)
+	if err != nil {
+		a.notice(w, r, err)
+		return
+	}
+	render(w, http.StatusOK, "enroll", map[string]any{"URI": e.URI, "Secret": e.Secret, "CSRFToken": s.CSRFToken})
+}
+
+func (a *app) totpConfirm(w http.ResponseWriter, r *http.Request) {
+	codes, err := a.flow.ConfirmTOTP(r.Context(), w, r, httpauth.Session(r), r.PostFormValue("code"))
+	if err != nil {
+		a.notice(w, r, err)
+		return
+	}
+	render(w, http.StatusOK, "codes", map[string]any{"Codes": codes})
+}
+
+func (a *app) totpDisable(w http.ResponseWriter, r *http.Request) {
+	if err := a.flow.DisableTOTP(r.Context(), httpauth.Session(r)); err != nil {
+		a.notice(w, r, err)
+		return
+	}
+	http.Redirect(w, r, "/account", http.StatusSeeOther)
 }
 
 // ping to jedyna operacja HTMX: fragment HTML z licznikiem.

@@ -1,7 +1,8 @@
 # Projekt
 
 Stan: 2026-12-04. Istnieją `password`, `store`, `memstore`, `sqlstore`, `storetest`, `session`, `csrf`, `httpauth`,
-`throttle`, `flow` (logowanie i wylogowanie), `internal/argon2` i `internal/blake2b`; reszta to plan.
+`throttle`, `totp`, `flow` (logowanie z drugim składnikiem, wylogowanie, operacje na TOTP), `internal/argon2`
+i `internal/blake2b`; reszta to plan.
 
 ## Pakiety
 
