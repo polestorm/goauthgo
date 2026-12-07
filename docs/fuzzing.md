@@ -7,7 +7,8 @@ przebieg dopisuje tu jeden wiersz. Stan z 2026-12-04: pierwsza kampania
 znalezisk; wiersz jest w tabeli „Przebiegi”. Pakiet `password` zmienił się potem w etapie 2 (parser PHC bez zmian),
 więc o zaliczeniu do K5 zdecyduje porównanie kodu z kandydatem do wydania. `FuzzParseCookie` (etap 3) przeszedł
 lokalny przebieg sprawdzający (45 s, `-parallel 2`, bez znalezisk). Kampanię obu fuzzerów na commicie `b599f27`
-zlecono 2026-12-04 na M5 Pro (kolejka): każdy fuzzer 6 procesów przez 4 h, czyli 24 h rdzenia.
+zlecono 2026-12-04 na M5 Pro (kolejka): każdy fuzzer 6 procesów przez 4 h, czyli 24 h rdzenia. `FuzzParseForm`
+(etap 4) przeszedł lokalny przebieg sprawdzający (45 s, `-parallel 2`, bez znalezisk); kampanii nie miał.
 
 ## Gdzie wolno uruchamiać
 
@@ -61,7 +62,7 @@ Plan; niezmiennik każdego fuzzera doprecyzuje etap, który go dodaje.
 |---|---|---|---|
 | `FuzzParsePHC` | `password` | bez paniki; napis przyjęty zapisuje się z powrotem bajt w bajt i ma parametry w granicach; odrzucenie ma jeden z trzech kodów `hash-…` i nie powtarza wejścia; haszowanie nie jest uruchamiane | 1 (jest) |
 | `FuzzParseCookie` | `session` | bez paniki; dowolny nagłówek `Cookie` nie daje sesji; do magazynu dociera tylko wartość, którą biblioteka mogła wystawić (43 znaki alfabetu Base64 URL, postać kanoniczna) | 3 (jest) |
-| `FuzzParseForm` | `httpauth` | bez paniki; pola ponad limit rozmiaru dają błąd ze stałym kodem | 4 |
+| `FuzzParseForm` | `csrf` | bez paniki; wynik to brak błędu albo jeden z kodów tokenu i formularza; treść ponad limit nie przechodzi; brak błędu oznacza formularz z dokładnie tokenem sesji | 4 (jest) |
 | `FuzzParseOTPAuth` | `totp` | bez paniki; adres przyjęty zapisuje się z powrotem do równoważnego adresu | 6 |
 
 ## Znaleziska

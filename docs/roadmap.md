@@ -8,13 +8,32 @@ Szacunki z 2026-11-30, w godzinach pracy z asystentem; do potwierdzenia razem z 
 | 1 | Argon2id i BLAKE2b (pytanie 1), format PHC, zgodność z `gopasshashgo`, `tools/compare` z `x/crypto` | 6–9 h | zrobiony 2026-12-01 |
 | 2 | polityka haseł, lista zakazanych, przehaszowanie, ograniczenie równoległości | 4–6 h | zrobiony 2026-12-01 |
 | 3 | sesje, ciasteczka, magazyn (interfejsy, `memstore`, `sqlstore` według ADR 0005) | 6–9 h | zrobiony 2026-12-04 |
-| 4 | CSRF i pośrednik `httpauth` (HTMX) | 3–5 h | — |
+| 4 | CSRF i pośrednik `httpauth` (HTMX) | 3–5 h | zrobiony 2026-12-04 |
 | 5 | ograniczanie prób, blokady, brak wyliczania kont | 4–6 h | — |
 | 6 | TOTP i kody zapasowe | 4–6 h | — |
 | 7 | reset hasła, operacje administratora, ponowne przypisanie adresu, zdarzenia | 4–6 h | — |
 | 8 | ponowne uwierzytelnienie i adapter `gosigngo` | 2–3 h | — |
 | 9 | utwardzanie i odbiór: katalog ataków, ZAP, fuzzing, kalibracja Argon2id, pakiet dowodów | 5–8 h | — |
 | | **razem** | **42–64 h** | |
+
+## Etap 4: co powstało (2026-12-04)
+
+- `csrf`: kontrola pochodzenia przez `net/http.CrossOriginProtection` i token związany z sesją (pole formularza
+  albo nagłówek), z limitem rozmiaru czytanego formularza; `FuzzParseForm`.
+- `session.Session.CSRFToken`: token wyprowadzany z tokenu sesji (HMAC-SHA-256), bez zapisu w magazynie.
+- `httpauth`: pośrednik dla całej aplikacji (sesja w kontekście żądania, odmowa 403 dla żądań sfałszowanych,
+  503 przy awarii magazynu) i `Require` dla stron zalogowanych, z odpowiedzią `HX-Redirect` dla HTMX.
+- `cmd/demo`: logowanie hasłem, sesja, strona konta z przyciskiem HTMX, wylogowanie. `htmx.min.js` (4.0.2)
+  pobiera `tools/fetch` (ADR 0006).
+- Sprawdzenie w przeglądarce (Chrome, `http://127.0.0.1`, 2026-12-04, ręcznie, bez zapisanego skryptu):
+  logowanie, dwa żądania HTMX z tokenem, ciasteczko niewidoczne dla skryptu, po wylogowaniu żądanie HTMX
+  przenosi na stronę logowania. Znalezisko: htmx 4 nie dziedziczy atrybutów domyślnie, więc token w `<body>`
+  wymaga zapisu `hx-headers:inherited`; z samym `hx-headers` każde żądanie HTMX dostawało 403.
+- Przyjęte wymagania: `CSRF-001`, `CSRF-003`, `CSRF-004`.
+- Czego nie ma: tokenu dla żądań bez sesji (formularz logowania chroni tylko kontrola pochodzenia), tokenu
+  w formularzach wieloczęściowych bez nagłówka (biblioteka nie parsuje takich treści, bo zapisywałaby pliki na
+  dysk), automatycznego testu w przeglądarce (K8, etap 9), `CSRF-002` (operacje biblioteki, od etapu 5),
+  kampanii fuzzingu `FuzzParseForm` (lokalny przebieg sprawdzający 45 s, bez znalezisk).
 
 ## Etap 3: co powstało (2026-12-04)
 

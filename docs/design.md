@@ -1,7 +1,7 @@
 # Projekt
 
-Stan: 2026-12-04. Istnieją `password`, `store`, `memstore`, `sqlstore`, `storetest`, `session`, `internal/argon2`
-i `internal/blake2b`; reszta to plan.
+Stan: 2026-12-04. Istnieją `password`, `store`, `memstore`, `sqlstore`, `storetest`, `session`, `csrf`, `httpauth`,
+`internal/argon2` i `internal/blake2b`; reszta to plan.
 
 ## Pakiety
 

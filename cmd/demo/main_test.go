@@ -4,39 +4,84 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/polestorm/goauthgo/password"
 )
 
-func request(t *testing.T, h http.Handler, method, path string, header map[string]string) *http.Response {
-	t.Helper()
-	req := httptest.NewRequest(method, "https://demo.example"+path, nil)
-	for k, v := range header {
-		req.Header.Set(k, v)
-	}
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, req)
-	return rec.Result()
+const testPassword = "kq zielony tramwaj 2026"
+
+// browser to minimalna przeglądarka testów: pamięta ciasteczka i wysyła nagłówki żądania z tej samej witryny.
+type browser struct {
+	t       *testing.T
+	h       http.Handler
+	cookies map[string]string
 }
 
-// TestSkeletonPages: strona główna i kontrola stanu odpowiadają, strony kolejnych etapów mówią 501, a każda
-// odpowiedź ma nagłówki bezpieczeństwa.
-func TestSkeletonPages(t *testing.T) {
-	h := newHandler()
+func newBrowser(t *testing.T, htmx []byte) *browser {
+	t.Helper()
+	h, err := newApp(config{htmx: htmx, password: testPassword, params: password.Params{Memory: 64, Time: 1, Parallelism: 1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &browser{t: t, h: h, cookies: map[string]string{}}
+}
+
+func (b *browser) do(method, path string, form url.Values, headers ...string) (*http.Response, string) {
+	b.t.Helper()
+	var body io.Reader
+	if form != nil {
+		body = strings.NewReader(form.Encode())
+	}
+	req := httptest.NewRequest(method, "https://demo.example"+path, body)
+	if form != nil {
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	}
+	req.Header.Set("Sec-Fetch-Site", "same-origin")
+	for i := 0; i+1 < len(headers); i += 2 {
+		req.Header.Set(headers[i], headers[i+1])
+	}
+	for name, value := range b.cookies {
+		req.AddCookie(&http.Cookie{Name: name, Value: value})
+	}
+	rec := httptest.NewRecorder()
+	b.h.ServeHTTP(rec, req)
+	resp := rec.Result()
+	for _, c := range resp.Cookies() {
+		if c.MaxAge < 0 {
+			delete(b.cookies, c.Name)
+		} else {
+			b.cookies[c.Name] = c.Value
+		}
+	}
+	text, _ := io.ReadAll(resp.Body)
+	return resp, string(text)
+}
+
+var tokenField = regexp.MustCompile(`name="csrf_token" value="([A-Za-z0-9_-]{43})"`)
+
+// Strony publiczne odpowiadają, strony kolejnych etapów wymagają logowania, a każda odpowiedź ma nagłówki
+// bezpieczeństwa.
+func TestPages(t *testing.T) {
+	b := newBrowser(t, nil)
 	for _, c := range []struct {
 		method, path string
 		status       int
 		body         string
 	}{
-		{"GET", "/", http.StatusOK, "goauthgo demo"},
+		{"GET", "/", http.StatusOK, "Not signed in"},
 		{"GET", "/healthz", http.StatusOK, "ok"},
-		{"GET", "/login", http.StatusNotImplemented, "not implemented"},
-		{"POST", "/login", http.StatusNotImplemented, "not implemented"},
+		{"GET", "/login", http.StatusOK, "Sign in"},
+		{"GET", "/account", http.StatusSeeOther, ""},
+		{"POST", "/sign", http.StatusUnauthorized, "httpauth-sign-in-required"},
+		{"GET", "/static/htmx.min.js", http.StatusNotFound, "not fetched"},
 		{"GET", "/missing", http.StatusNotFound, ""},
 	} {
-		resp := request(t, h, c.method, c.path, nil)
-		body, _ := io.ReadAll(resp.Body)
-		if resp.StatusCode != c.status || !strings.Contains(string(body), c.body) {
+		resp, body := b.do(c.method, c.path, nil)
+		if resp.StatusCode != c.status || !strings.Contains(body, c.body) {
 			t.Errorf("%s %s: status %d, body %q; want %d with %q", c.method, c.path, resp.StatusCode, body, c.status, c.body)
 		}
 		for _, name := range []string{"Content-Security-Policy", "X-Content-Type-Options", "Referrer-Policy", "Cache-Control"} {
@@ -47,26 +92,72 @@ func TestSkeletonPages(t *testing.T) {
 	}
 }
 
-// TestCrossSitePostRefused: żądanie zmieniające stan z innej witryny jest odrzucane kodem 403, zanim dotrze do
-// trasy; to samo żądanie z tej samej witryny i żądanie bez nagłówków przeglądarki docierają do trasy.
-func TestCrossSitePostRefused(t *testing.T) {
-	h := newHandler()
-	for _, c := range []struct {
-		name   string
-		header map[string]string
-		status int
-	}{
-		{"cross-site fetch metadata", map[string]string{"Sec-Fetch-Site": "cross-site"}, http.StatusForbidden},
-		{"foreign origin", map[string]string{"Origin": "https://attacker.example"}, http.StatusForbidden},
-		{"same origin", map[string]string{"Sec-Fetch-Site": "same-origin", "Origin": "https://demo.example"}, http.StatusNotImplemented},
-		{"htmx same origin", map[string]string{"Sec-Fetch-Site": "same-origin", "HX-Request": "true"}, http.StatusNotImplemented},
-		{"no browser headers", nil, http.StatusNotImplemented},
-	} {
-		if resp := request(t, h, "POST", "/login", c.header); resp.StatusCode != c.status {
-			t.Errorf("%s: status %d, want %d", c.name, resp.StatusCode, c.status)
-		}
+// Cały przebieg: nieudane i udane logowanie, strona konta, żądanie HTMX z tokenem, żądania sfałszowane,
+// wylogowanie i brak dostępu po nim (K8, na razie bez przeglądarki).
+func TestSignInFlow(t *testing.T) {
+	b := newBrowser(t, []byte("/* htmx */"))
+
+	// złe hasło i nieznany adres dają tę samą odpowiedź i nie dają ciasteczka
+	_, wrong := b.do("POST", "/login", url.Values{"login": {demoLogin}, "password": {"wrong password 2026"}})
+	respUnknown, unknown := b.do("POST", "/login", url.Values{"login": {"nobody@example.org"}, "password": {testPassword}})
+	if respUnknown.StatusCode != http.StatusUnauthorized || wrong != unknown || !strings.Contains(wrong, "is not right") || len(b.cookies) != 0 {
+		t.Fatalf("failed sign-in: %d, same page %v, cookies %v", respUnknown.StatusCode, wrong == unknown, b.cookies)
 	}
-	if resp := request(t, h, "GET", "/", map[string]string{"Sec-Fetch-Site": "cross-site"}); resp.StatusCode != http.StatusOK {
-		t.Errorf("cross-site GET: status %d, want 200", resp.StatusCode)
+	if strings.Contains(wrong, "wrong password 2026") || strings.Contains(unknown, testPassword) {
+		t.Error("the page repeats the password")
+	}
+
+	resp, _ := b.do("POST", "/login", url.Values{"login": {" Demo@Example.org "}, "password": {testPassword}})
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/account" || b.cookies["__Host-session"] == "" {
+		t.Fatalf("sign-in: %d %v, cookies %v", resp.StatusCode, resp.Header, b.cookies)
+	}
+	resp, page := b.do("GET", "/account", nil)
+	m := tokenField.FindStringSubmatch(page)
+	if resp.StatusCode != http.StatusOK || !strings.Contains(page, demoLogin) || m == nil {
+		t.Fatalf("account page: %d %q", resp.StatusCode, page)
+	}
+	token := m[1]
+	if !strings.Contains(page, `hx-headers:inherited='{"X-CSRF-Token": "`+token+`"}'`) || !strings.Contains(page, `src="/static/htmx.min.js"`) {
+		t.Errorf("the account page does not give the token to HTMX: %q", page)
+	}
+	if strings.Contains(page, b.cookies["__Host-session"]) {
+		t.Error("the page holds the session token")
+	}
+	if resp, js := b.do("GET", "/static/htmx.min.js", nil); resp.StatusCode != http.StatusOK || js != "/* htmx */" || !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/javascript") {
+		t.Errorf("htmx.min.js: %d %q", resp.StatusCode, js)
+	}
+	if resp, _ := b.do("GET", "/login", nil); resp.StatusCode != http.StatusSeeOther {
+		t.Errorf("the sign-in page for a signed-in user: %d", resp.StatusCode)
+	}
+
+	// HTMX: z tokenem w nagłówku przechodzi, bez tokenu i z innej witryny nie
+	if resp, frag := b.do("POST", "/account/ping", nil, "HX-Request", "true", "X-CSRF-Token", token); resp.StatusCode != http.StatusOK || !strings.HasPrefix(frag, "answer 1 at ") {
+		t.Errorf("HTMX request: %d %q", resp.StatusCode, frag)
+	}
+	if resp, body := b.do("POST", "/account/ping", nil, "HX-Request", "true"); resp.StatusCode != http.StatusForbidden || !strings.Contains(body, "csrf-token-missing") {
+		t.Errorf("HTMX request without the token: %d %q", resp.StatusCode, body)
+	}
+	if resp, body := b.do("POST", "/account/ping", nil, "X-CSRF-Token", token, "Sec-Fetch-Site", "cross-site", "Origin", "https://attacker.example"); resp.StatusCode != http.StatusForbidden || !strings.Contains(body, "csrf-cross-origin") {
+		t.Errorf("cross-site request: %d %q", resp.StatusCode, body)
+	}
+	if resp, _ := b.do("POST", "/logout", nil, "Sec-Fetch-Site", "cross-site"); resp.StatusCode != http.StatusForbidden || b.cookies["__Host-session"] == "" {
+		t.Errorf("cross-site sign-out: %d", resp.StatusCode)
+	}
+	if resp, body := b.do("POST", "/login", url.Values{"login": {demoLogin}, "password": {testPassword}}, "Sec-Fetch-Site", "cross-site"); resp.StatusCode != http.StatusForbidden {
+		t.Errorf("cross-site sign-in: %d %q", resp.StatusCode, body)
+	}
+
+	// wylogowanie; skopiowane ciasteczko nie działa
+	stolen := b.cookies["__Host-session"]
+	resp, _ = b.do("POST", "/logout", url.Values{"csrf_token": {token}})
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/" || len(b.cookies) != 0 {
+		t.Fatalf("sign-out: %d, cookies %v", resp.StatusCode, b.cookies)
+	}
+	b.cookies["__Host-session"] = stolen
+	if resp, _ := b.do("GET", "/account", nil); resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/login" {
+		t.Errorf("the account page after sign-out: %d", resp.StatusCode)
+	}
+	if resp, _ := b.do("POST", "/account/ping", nil, "HX-Request", "true", "X-CSRF-Token", token); resp.StatusCode != http.StatusUnauthorized || resp.Header.Get("HX-Redirect") != "/login" {
+		t.Errorf("an HTMX request after sign-out: %d %v", resp.StatusCode, resp.Header)
 	}
 }

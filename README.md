@@ -4,11 +4,11 @@ Authentication for server-rendered Go web applications with local accounts: pass
 CSRF protection, throttling and lockout, TOTP, password reset and re-authentication before an electronic signature.
 Written from NIST SP 800-63B, the OWASP ASVS and the RFCs. No cgo, no dependencies outside the Go standard library.
 
-**Status: stage 3 of 9 done (2026-12-04). The package `password` hashes and verifies passwords with Argon2id,
+**Status: stage 4 of 9 done (2026-12-04). The package `password` hashes and verifies passwords with Argon2id,
 checks new passwords against a policy and a list of common passwords, and limits concurrent hashing. The package
-`session` issues and checks session cookies, and `sqlstore` keeps accounts and sessions in PostgreSQL. CSRF
-protection, throttling, TOTP, password reset and the login flow that ties the parts together are not written
-yet.** Do not use it in production: the parts are not assembled into a login flow and the Argon2id parameters are
+`session` issues and checks session cookies, `sqlstore` keeps accounts and sessions in PostgreSQL, and `csrf`
+with the middleware `httpauth` refuse forged requests and guard the pages of signed-in users, also for HTMX.
+Throttling, TOTP, password reset and the login flow that ties the parts together are not written yet.** Do not use it in production: the parts are not assembled into a login flow and the Argon2id parameters are
 not calibrated.
 
 ```go
@@ -50,6 +50,20 @@ The token is 256 random bits; the database holds only its SHA-256 hash. The cook
 sign-in (both configurable), checked on the server at every request. `sqlstore` is tested with PostgreSQL 16, 17
 and 18; other databases need their own implementation of the interfaces in `store`, which the tests in
 `storetest` check.
+
+The middleware wraps the whole application:
+
+```go
+auth, err := httpauth.New(httpauth.Config{Sessions: sessions})
+mux.Handle("GET /documents", auth.Require(documents)) // signed-in users only; httpauth.Session(r) in the handler
+http.ListenAndServe(addr, auth.Handler(mux))
+```
+
+A request that changes state is refused with 403 when it comes from another origin (`net/http.CrossOriginProtection`)
+or, within a session, lacks the CSRF token of that session in a form field or in the `X-CSRF-Token` header. A
+request made by HTMX without a valid session gets `HX-Redirect` to the sign-in page. Known limits: the sign-in
+form itself has no token and relies on the origin check, and multipart forms must send the token in the header.
+`cmd/demo` shows all of it in a small application.
 
 Argon2id and BLAKE2b are written in this module from RFC 9106 and RFC 7693. They pass every test vector of both
 documents, and Argon2id gives the same output as `golang.org/x/crypto/argon2` v0.59.0 on 100,000 random inputs

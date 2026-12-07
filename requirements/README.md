@@ -11,7 +11,7 @@ Każde wymaganie ma identyfikator `PREFIKS-nnn`. Testy odwołują się do nich p
 | `PWD` | `password.md` | Argon2id, PHC, polityka, migracja | 1, 2, 3, 9 | PWD-001–008 i PWD-011 przyjęte, reszta szkic |
 | `SES` | `session.md` | sesje, ciasteczka, limity czasu | 3, 7, 9 | SES-001–006, SES-008, SES-009 przyjęte, reszta szkic |
 | `STO` | `store.md` | kontrakt magazynu, `sqlstore`, migracje | 3 | przyjęte |
-| `CSRF` | `csrf.md` | ochrona przed CSRF, HTMX | 4 | szkic |
+| `CSRF` | `csrf.md` | ochrona przed CSRF, HTMX | 4 | CSRF-001, CSRF-003, CSRF-004 przyjęte, CSRF-002 szkic |
 | `THR` | `throttle.md` | ograniczanie prób, blokady, wyliczanie kont | 5 | szkic |
 | `MFA` | `totp.md` | TOTP, kody zapasowe | 6 | szkic |
 | `RST` | `reset.md` | odzyskiwanie i reset przez administratora | 7 | szkic |

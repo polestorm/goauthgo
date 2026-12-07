@@ -1,0 +1,43 @@
+package github.com/polestorm/goauthgo/httpauth
+
+const (
+	CodeSignInRequired Code = "httpauth-sign-in-required"
+
+	CodeUnavailable Code = "httpauth-unavailable"
+
+	CodeInvalid Code = "httpauth-invalid"
+)
+
+const DefaultLoginURL = "/login"
+
+type Auth struct {
+	// contains filtered or unexported fields
+}
+
+type Code string
+
+type Config struct {
+	Sessions *session.Manager
+
+	CSRF *csrf.Protection
+
+	LoginURL string
+
+	Error func(w http.ResponseWriter, r *http.Request, status int, code string)
+}
+
+type Error struct {
+	Code Code
+
+	Message string
+}
+
+func New(c Config) (*Auth, error)
+
+func Session(r *http.Request) *session.Session
+
+func (a *Auth) Handler(next http.Handler) http.Handler
+
+func (a *Auth) Require(next http.Handler) http.Handler
+
+func (e *Error) Error() string

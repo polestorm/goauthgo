@@ -1,6 +1,6 @@
 # Error and result codes
 
-Status: 2026-12-04, stage 3: packages `password`, `store` and `session`.
+Status: 2026-12-04, stage 4: packages `password`, `store`, `session`, `csrf` and `httpauth`.
 
 Every error and every result of an operation carries a fixed code that the caller can translate. Messages are in
 English and never contain a password, a code, a token or a secret. The test `TestErrorCatalog` keeps this table equal
@@ -27,3 +27,11 @@ to the code: every `Code…` constant has a row, every row has a constant, and e
 | `session-expired` | `session.CodeExpired` | The session passed its inactivity limit or its absolute limit and has been ended. Ask the user to sign in again. |
 | `session-invalid` | `session.CodeInvalid` | The configuration or the arguments are not usable. |
 | `session-store-failure` | `session.CodeStore` | The store failed; the error wraps its error. Treat the request as not signed in and answer with HTTP 503. |
+| `csrf-cross-origin` | `csrf.CodeCrossOrigin` | A request that changes state came from another origin. HTTP 403. |
+| `csrf-token-missing` | `csrf.CodeTokenMissing` | A request that changes state within a session carries no CSRF token. HTTP 403. |
+| `csrf-token-mismatch` | `csrf.CodeTokenMismatch` | The CSRF token of the request is not the token of its session. HTTP 403. |
+| `csrf-form-invalid` | `csrf.CodeFormInvalid` | The form body in which the token was looked for is larger than the limit or malformed. HTTP 403. |
+| `csrf-invalid` | `csrf.CodeInvalid` | The configuration of the CSRF protection is not usable. |
+| `httpauth-sign-in-required` | `httpauth.CodeSignInRequired` | The page needs a signed-in user and the request has no valid session. HTTP 401, or a redirect to the sign-in page. |
+| `httpauth-unavailable` | `httpauth.CodeUnavailable` | The session store failed, so the request could not be checked. HTTP 503. |
+| `httpauth-invalid` | `httpauth.CodeInvalid` | The configuration of the middleware is not usable. |

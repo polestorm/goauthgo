@@ -22,12 +22,13 @@ const modulePath = "github.com/polestorm/goauthgo"
 
 // publicPackages to pakiety biblioteki z publicznym API; każdy ma wzorzec api/<pakiet>.txt. Nowy pakiet dopisuje
 // się tutaj w etapie, który go tworzy (docs/design.md, docs/roadmap.md).
-var publicPackages = []string{"memstore", "password", "session", "sqlstore", "store", "storetest"}
+var publicPackages = []string{"csrf", "httpauth", "memstore", "password", "session", "sqlstore", "store", "storetest"}
 
 // libraryPackages to wszystkie pakiety biblioteki (bez narzędzi testów i bez cmd/): ich importy pilnuje
 // TestNoIOImports.
 var libraryPackages = []string{
-	"internal/argon2", "internal/blake2b", "memstore", "password", "session", "sqlstore", "store", "storetest",
+	"csrf", "httpauth", "internal/argon2", "internal/blake2b", "memstore", "password", "session", "sqlstore", "store",
+	"storetest",
 }
 
 // moduleImports mówi, które pakiety modułu wolno importować każdemu pakietowi biblioteki: zależności idą tylko
@@ -39,6 +40,7 @@ var moduleImports = map[string][]string{
 	"sqlstore":        {"store"},
 	"storetest":       {"store"},
 	"session":         {"store"},
+	"httpauth":        {"csrf", "session"},
 }
 
 // packageImports to wyjątki od allowedImports dla pojedynczych pakietów: sqlstore dostaje od aplikacji otwarte

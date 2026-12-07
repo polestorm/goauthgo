@@ -28,3 +28,7 @@ Każdy wpis: wersja, data, klasa wpływu (format danych / zachowanie / dokumenta
   (tabele `goauthgo_accounts`, `goauthgo_sessions`, `goauthgo_schema`, wersja układu 1; ciasteczko
   `__Host-session` z tokenem 43 znaków Base64 URL) i zachowanie. Dotknięte wymagania: `SES-001`–`SES-006`,
   `SES-008`, `SES-009`, `ACC-007`, `STO-001`–`STO-004` (przyjęte).
+- 2026-12-04: ADR 0006 (`htmx.min.js` pobierany, nie w repozytorium).
+- 2026-12-04: etap 4. Nowe pakiety publiczne `csrf` i `httpauth` (wzorce w `api/`), nowe pole
+  `session.Session.CSRFToken`, osiem nowych kodów (`csrf-…`, `httpauth-…`), `cmd/demo` z logowaniem i HTMX.
+  Klasa: zachowanie. Dotknięte wymagania: `CSRF-001`, `CSRF-003`, `CSRF-004` (przyjęte).

@@ -1,0 +1,55 @@
+package github.com/polestorm/goauthgo/csrf
+
+const (
+	CodeCrossOrigin Code = "csrf-cross-origin"
+
+	CodeTokenMissing Code = "csrf-token-missing"
+
+	CodeTokenMismatch Code = "csrf-token-mismatch"
+
+	CodeFormInvalid Code = "csrf-form-invalid"
+
+	CodeInvalid Code = "csrf-invalid"
+)
+
+const (
+	DefaultFieldName = "csrf_token"
+
+	DefaultHeaderName = "X-CSRF-Token"
+
+	DefaultMaxFormBytes = 1 << 20
+)
+
+type Code string
+
+type Config struct {
+	TrustedOrigins []string
+
+	FieldName string
+
+	HeaderName string
+
+	MaxFormBytes int64
+
+	NoToken bool
+}
+
+type Error struct {
+	Code Code
+
+	Message string
+}
+
+type Protection struct {
+	// contains filtered or unexported fields
+}
+
+func New(c Config) (*Protection, error)
+
+func (e *Error) Error() string
+
+func (p *Protection) Check(r *http.Request, sessionToken string) error
+
+func (p *Protection) FieldName() string
+
+func (p *Protection) HeaderName() string

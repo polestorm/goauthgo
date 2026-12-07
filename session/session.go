@@ -28,6 +28,7 @@ package session
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -191,6 +192,11 @@ type Session struct {
 	LastSeenAt time.Time
 	// ExpiresAt is when the session ends if nothing more is done in it.
 	ExpiresAt time.Time
+	// CSRFToken is a value bound to this session that the pages of the application put into their forms and
+	// that the package csrf checks on requests that change state. It is derived from the session token with
+	// HMAC-SHA-256, so it changes whenever the session token does, it does not reveal the session token, and
+	// nothing has to be stored for it. Unlike the session token it may appear in the HTML of a page.
+	CSRFToken string
 
 	hash store.TokenHash
 }
@@ -217,34 +223,43 @@ const tokenAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz01234
 
 var tokenEncoding = base64.RawURLEncoding.Strict()
 
-func newToken() (string, store.TokenHash) {
+// newToken zwraca token do ciasteczka, jego skrót dla magazynu i token CSRF tej sesji.
+func newToken() (token string, hash store.TokenHash, csrf string) {
 	raw := make([]byte, tokenBytes)
 	rand.Read(raw) // never fails: crypto/rand aborts the program when the system has no randomness
-	return tokenEncoding.EncodeToString(raw), sha256.Sum256(raw)
+	return tokenEncoding.EncodeToString(raw), sha256.Sum256(raw), csrfToken(raw)
+}
+
+// csrfToken wyprowadza z tokenu sesji wartość do formularzy: HMAC-SHA-256 z tokenem jako kluczem i stałą
+// etykietą. Kto zna token CSRF (jest w HTML strony), nie odtworzy z niego tokenu sesji.
+func csrfToken(raw []byte) string {
+	mac := hmac.New(sha256.New, raw)
+	mac.Write([]byte("goauthgo csrf token v1"))
+	return tokenEncoding.EncodeToString(mac.Sum(nil))
 }
 
 // parseToken zwraca skrót tokenu z wartości ciasteczka; ok jest fałszem dla każdej wartości, której Start nie
 // mógł wystawić (zła długość, znak spoza alfabetu, niezerowe bity końcowe).
-func parseToken(value string) (h store.TokenHash, ok bool) {
+func parseToken(value string) (h store.TokenHash, csrf string, ok bool) {
 	if len(value) != tokenLength {
-		return h, false
+		return h, "", false
 	}
 	for i := 0; i < len(value); i++ {
 		if strings.IndexByte(tokenAlphabet, value[i]) < 0 {
-			return h, false
+			return h, "", false
 		}
 	}
 	raw, err := tokenEncoding.DecodeString(value)
 	if err != nil || len(raw) != tokenBytes {
-		return h, false
+		return h, "", false
 	}
-	return sha256.Sum256(raw), true
+	return sha256.Sum256(raw), csrfToken(raw), true
 }
 
-func (m *Manager) fromRequest(r *http.Request) (store.TokenHash, bool) {
+func (m *Manager) fromRequest(r *http.Request) (h store.TokenHash, csrf string, ok bool) {
 	c, err := r.Cookie(m.name)
 	if err != nil {
-		return store.TokenHash{}, false
+		return store.TokenHash{}, "", false
 	}
 	return parseToken(c.Value)
 }
@@ -261,14 +276,14 @@ func (m *Manager) clearCookie(w http.ResponseWriter) {
 	http.SetCookie(w, &http.Cookie{Name: m.name, Value: "", Path: "/", Secure: true, HttpOnly: true, SameSite: m.sameSite, MaxAge: -1})
 }
 
-func (m *Manager) view(s store.Session) *Session {
+func (m *Manager) view(s store.Session, csrf string) *Session {
 	expires := s.LastSeenAt.Add(m.idle)
 	if abs := s.AuthenticatedAt.Add(m.absolute); abs.Before(expires) {
 		expires = abs
 	}
 	return &Session{
 		AccountID: s.AccountID, Method: s.Method, Address: s.Address, AuthenticatedAt: s.AuthenticatedAt,
-		LastSeenAt: s.LastSeenAt, ExpiresAt: expires, hash: s.TokenHash,
+		LastSeenAt: s.LastSeenAt, ExpiresAt: expires, CSRFToken: csrf, hash: s.TokenHash,
 	}
 }
 
@@ -285,35 +300,35 @@ func (m *Manager) Start(ctx context.Context, w http.ResponseWriter, r *http.Requ
 		return nil, fail(CodeInvalid, "a session needs an account and an authentication method")
 	}
 	now := m.now()
-	token, hash := newToken()
+	token, hash, csrf := newToken()
 	rec := store.Session{
 		TokenHash: hash, AccountID: s.AccountID, AuthenticatedAt: now, LastSeenAt: now, Method: s.Method, Address: s.Address,
 	}
 	if err := m.store.CreateSession(ctx, rec); err != nil {
 		return nil, storeFailure(err)
 	}
-	if old, ok := m.fromRequest(r); ok {
+	if old, _, ok := m.fromRequest(r); ok {
 		if err := m.store.DeleteSession(ctx, old); err != nil {
 			m.store.DeleteSession(ctx, hash)
 			return nil, storeFailure(err)
 		}
 	}
 	m.setCookie(w, token, now)
-	return m.view(rec), nil
+	return m.view(rec, csrf), nil
 }
 
 // Load returns the session of the request. It fails with [CodeNone] when the request carries no session the
 // store knows, and with [CodeExpired] when the session has passed a time limit; an expired session is removed
 // from the store. Activity is recorded at most once per [Config.TouchInterval].
 func (m *Manager) Load(ctx context.Context, r *http.Request) (*Session, error) {
-	hash, ok := m.fromRequest(r)
+	hash, csrf, ok := m.fromRequest(r)
 	if !ok {
 		return nil, fail(CodeNone, "the request carries no session")
 	}
-	return m.load(ctx, hash)
+	return m.load(ctx, hash, csrf)
 }
 
-func (m *Manager) load(ctx context.Context, hash store.TokenHash) (*Session, error) {
+func (m *Manager) load(ctx context.Context, hash store.TokenHash, csrf string) (*Session, error) {
 	rec, err := m.store.Session(ctx, hash)
 	if isNotFound(err) {
 		return nil, fail(CodeNone, "the request carries no session")
@@ -338,7 +353,7 @@ func (m *Manager) load(ctx context.Context, hash store.TokenHash) (*Session, err
 		}
 		rec.LastSeenAt = now
 	}
-	return m.view(rec), nil
+	return m.view(rec, csrf), nil
 }
 
 // Renew replaces the token of the session of the request after the user has authenticated again: the old token
@@ -348,16 +363,16 @@ func (m *Manager) Renew(ctx context.Context, w http.ResponseWriter, r *http.Requ
 	if method == "" {
 		return nil, fail(CodeInvalid, "a session needs an authentication method")
 	}
-	old, ok := m.fromRequest(r)
+	old, oldCSRF, ok := m.fromRequest(r)
 	if !ok {
 		return nil, fail(CodeNone, "the request carries no session")
 	}
-	cur, err := m.load(ctx, old)
+	cur, err := m.load(ctx, old, oldCSRF)
 	if err != nil {
 		return nil, err
 	}
 	now := m.now()
-	token, hash := newToken()
+	token, hash, csrf := newToken()
 	rec := store.Session{
 		TokenHash: hash, AccountID: cur.AccountID, AuthenticatedAt: now, LastSeenAt: now, Method: method, Address: cur.Address,
 	}
@@ -368,14 +383,14 @@ func (m *Manager) Renew(ctx context.Context, w http.ResponseWriter, r *http.Requ
 		return nil, storeFailure(err)
 	}
 	m.setCookie(w, token, now)
-	return m.view(rec), nil
+	return m.view(rec, csrf), nil
 }
 
 // End ends the session of the request and tells the browser to delete the cookie. A token copied before the
 // sign-out gives no access afterwards. A request without a session is not an error: the cookie is cleared anyway.
 func (m *Manager) End(ctx context.Context, w http.ResponseWriter, r *http.Request) error {
 	m.clearCookie(w)
-	if hash, ok := m.fromRequest(r); ok {
+	if hash, _, ok := m.fromRequest(r); ok {
 		if err := m.store.DeleteSession(ctx, hash); err != nil {
 			return storeFailure(err)
 		}

@@ -615,3 +615,56 @@ func TestConfig(t *testing.T) {
 		t.Error("the default limits exceed the NIST recommendation for AAL2")
 	}
 }
+
+// Token CSRF sesji: stały w ramach sesji, inny dla każdej sesji, zmienia się z tokenem sesji, nie jest tokenem
+// sesji ani jego skrótem z magazynu i nie pozwala ich odtworzyć (HMAC z tokenem sesji jako kluczem).
+// REQ: CSRF-003
+func TestCSRFToken(t *testing.T) {
+	f := setup(t, Config{})
+	w := httptest.NewRecorder()
+	started, err := f.m.Start(ctx, w, request(), Start{AccountID: "account-1", Method: "password"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := onlyCookie(t, w)
+	if len(started.CSRFToken) != 43 || started.CSRFToken == c.Value {
+		t.Fatalf("CSRF token %q", started.CSRFToken)
+	}
+	loaded, _ := f.load(c)
+	again, _ := f.load(c)
+	if loaded.CSRFToken != started.CSRFToken || again.CSRFToken != started.CSRFToken {
+		t.Error("the CSRF token changes within one session")
+	}
+	raw, _ := tokenEncoding.DecodeString(c.Value)
+	hash := sha256.Sum256(raw)
+	for name, secret := range map[string]string{"the session token": c.Value, "the stored hash": tokenEncoding.EncodeToString(hash[:])} {
+		if started.CSRFToken == secret {
+			t.Errorf("the CSRF token is %s", name)
+		}
+	}
+	other, _ := f.load(f.start("account-1"))
+	if other.CSRFToken == started.CSRFToken {
+		t.Error("two sessions share a CSRF token")
+	}
+	w = httptest.NewRecorder()
+	renewed, err := f.m.Renew(ctx, w, request(c), "password+totp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if renewed.CSRFToken == started.CSRFToken {
+		t.Error("the CSRF token survived the change of the session token")
+	}
+	if s, _ := f.load(onlyCookie(t, w)); s == nil || s.CSRFToken != renewed.CSRFToken {
+		t.Error("the CSRF token of the renewed session is not stable")
+	}
+	// token CSRF nie trafia do magazynu ani do nagłówków odpowiedzi
+	rec, _ := f.mem.AccountSessions(ctx, "account-1")
+	for _, n := range rec {
+		if strings.Contains(n.Method+n.Address+string(n.TokenHash[:]), renewed.CSRFToken) {
+			t.Error("the store holds the CSRF token")
+		}
+	}
+	if strings.Contains(w.Header().Get("Set-Cookie"), renewed.CSRFToken) {
+		t.Error("the cookie holds the CSRF token")
+	}
+}

@@ -64,6 +64,8 @@ type Session struct {
 	LastSeenAt time.Time
 
 	ExpiresAt time.Time
+
+	CSRFToken string
 	// contains filtered or unexported fields
 }
 

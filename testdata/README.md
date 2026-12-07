@@ -7,6 +7,7 @@
 | `fetched/asvs/` | wykaz wymagań OWASP ASVS 5.0.0 (CSV) | `github.com/OWASP/ASVS`, commit tagu `v5.0.0_release`, przez `tools/fetch` | CC BY-SA 4.0 | nie |
 | `fetched/phc/` | specyfikacja formatu napisów PHC (`phc-strings.md`) | `github.com/C2SP/C2SP`, przypięty commit, przez `tools/fetch` | według C2SP (nie kopiujemy do repozytorium) | nie |
 | `fetched/passwords/` | 100 000 najczęstszych haseł ze zbioru „ten million passwords” (Mark Burnett, 2015) | `github.com/danielmiessler/SecLists`, przypięty commit, przez `tools/fetch` | MIT (SecLists) | nie; pochodny plik `password/common.txt` tak (`tools/pwlist`, wpis w `NOTICE`) |
+| `fetched/htmx/` | `htmx.min.js` 4.0.2 dla `cmd/demo` (ADR 0006) | `github.com/bigskysoftware/htmx`, commit tagu `v4.0.2`, przez `tools/fetch` | 0BSD | nie |
 | `password/testdata/gopasshashgo.txt` | 48 haszy w formacie `gopasshashgo` dla haseł wyliczanych w teście | `tools/compare -corpus 48` (`x/crypto/argon2` jako czarna skrzynka) | jak repozytorium | tak |
 | `<pakiet>/testdata/fuzz/` | wejścia regresji fuzzingu, od etapu 1 | znaleziska kampanii | jak repozytorium | tak |
 

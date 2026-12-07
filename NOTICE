@@ -3,8 +3,8 @@ Copyright 2026 Michał Głębowski
 
 This product is licensed under the Apache License, Version 2.0 (see LICENSE).
 
-Test data by other authors (RFC texts, the ASVS requirement list, the PHC string format specification) is
-fetched, not committed, and is not covered by the licence of goauthgo. Sources, licences and checksums are listed
+Test data by other authors (RFC texts, the ASVS requirement list, the PHC string format specification) and
+htmx.min.js for the demonstration application are fetched, not committed, and is not covered by the licence of goauthgo. Sources, licences and checksums are listed
 in testdata/README.md and testdata/sources.json.
 
 The file password/common.txt, which is compiled into the package password, is derived from
