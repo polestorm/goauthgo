@@ -9,7 +9,8 @@ więc o zaliczeniu do K5 zdecyduje porównanie kodu z kandydatem do wydania. `Fu
 lokalny przebieg sprawdzający (45 s, `-parallel 2`, bez znalezisk). Kampanię obu fuzzerów na commicie `b599f27`
 biegła 2026-12-05 na M5 Pro: każdy fuzzer 6 procesów przez 4 h, czyli 24 h rdzenia, bez znalezisk (wiersze w tabeli
 „Przebiegi”; `FuzzParsePHC` gathering baseline coverage potwierdzone w dzienniku stacji). `FuzzParseForm`
-(etap 4) przeszedł lokalny przebieg sprawdzający (45 s, `-parallel 2`, bez znalezisk); kampanii nie miał.
+(etap 4) przeszedł lokalny przebieg sprawdzający (45 s, `-parallel 2`, bez znalezisk). Kampanię trzech fuzzerów
+na commicie `0e2f8ad` zlecono 2026-12-07 na M6 (kolejka): każdy 2 procesy przez 12 h, czyli 24 h rdzenia.
 
 ## Gdzie wolno uruchamiać
 
