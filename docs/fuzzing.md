@@ -13,7 +13,9 @@ biegła 2026-12-05 na M5 Pro: każdy fuzzer 6 procesów przez 4 h, czyli 24 h rd
 na commicie `0e2f8ad` biegła 2026-12-07 i 08 na M6: każdy 2 procesy przez 12 h, czyli 24 h rdzenia, bez
 znalezisk (wiersze w tabeli „Przebiegi”; `gathering baseline coverage` w dziennikach wszystkich trzech; nowych
 wejść powodujących błąd nie ma, więc do `testdata/fuzz` nic nie doszło). `FuzzParseOTPAuth` (etap 6) miał dotąd tylko lokalny przebieg
-sprawdzający (60 s, `-parallel 2`, bez znalezisk).
+sprawdzający (60 s, `-parallel 2`, bez znalezisk). Kampania wszystkich czterech fuzzerów na commicie `e42c6af`
+(etapy 7 i 8) ruszyła 2026-12-09 o 20:05 na M5 Pro: każdy 3 procesy przez 8 h, czyli 24 h rdzenia; `gathering
+baseline coverage` potwierdzone w czterech dziennikach. Wiersze dopiszemy po jej zakończeniu (około 04:06).
 
 ## Gdzie wolno uruchamiać
 

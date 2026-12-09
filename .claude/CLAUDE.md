@@ -11,7 +11,8 @@ powtarzane. Ten plik podaje to, co własne dla projektu.
 `storetest`, `session`, `csrf`, `httpauth`, `throttle`, `totp`, `event`, `flow` z logowaniem, drugim składnikiem,
 kontami, zmianą i resetem hasła oraz ponownym uwierzytelnieniem, osobny moduł `adapters/gosigngo`,
 `cmd/demo`, `tools/compare`, `tools/pwlist`, `tools/pgtest`); kampania trzech fuzzerów na commicie `0e2f8ad`
-skończyła się na M6 bez znalezisk (`docs/fuzzing.md`), `FuzzParseOTPAuth` kampanii jeszcze nie miał.**
+skończyła się na M6 bez znalezisk (`docs/fuzzing.md`); kampania czterech fuzzerów na `e42c6af` biegnie na M5 Pro
+od 2026-12-09 20:05 (wynik do wpisania w `docs/fuzzing.md`).**
 ADR 0001 jest propozycją do potwierdzenia przez właściciela; ADR 0003 (2026-12-01) rozstrzyga pytania 7–9, ADR 0004 pytania 5 i 12,
 ADR 0005 pytanie 2, ADR 0006 pytanie 11, ADR 0007 pytanie 13; pytanie 10 (pieprz) zostaje otwarte. Zacznij od
 `README.md`, potem `docs/adr/0001-scope-and-acceptance.md`, `docs/design.md`, `docs/roadmap.md`,
