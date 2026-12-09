@@ -51,7 +51,7 @@ Rozbieżności znalezione przy pisaniu mapy (2026-11-30); pytania do właścicie
    RFC 6238 pkt 5.2: najwyżej jeden okres na opóźnienie; NIST pkt 3.1.4.2: czas życia obejmuje odchyłkę zegara
    w obie strony, opóźnienie sieci i wpisywanie) przyjmuje kod do 90 s od początku jego okresu. Biblioteka ma
    okno konfigurowalne, domyślnie ±1 według ADR 0001; ścisłe odczytanie ASVS to okno zerowe (`TOTPWindow: -1`).
-   Wybór wartości domyślnej: pytanie otwarte 13.
+   Wartość domyślną ±1 przyjął ADR 0007 (2026-12-09).
 5. NIST wymaga „zatwierdzonej kryptografii” (pkt 2.1.2, 2.2.2), a schemat haszowania haseł z SP 800-132 tylko zaleca
    (pkt 3.1.1.2); Argon2id nie jest schematem z SP 800-132. Odbiorca, który musi wykazać zgodność z FIPS, dostaje to
    jako zastrzeżenie w dokumentacji (etap 1).

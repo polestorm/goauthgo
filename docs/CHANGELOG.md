@@ -41,3 +41,18 @@ Każdy wpis: wersja, data, klasa wpływu (format danych / zachowanie / dokumenta
   nowe operacje na drugim składniku i nowe pola konfiguracji; sześć nowych kodów. Klasa: format danych (migracja
   3 `sqlstore`: tabele `goauthgo_totp` i `goauthgo_backup_codes`; kod zapasowy 24 znaki Base32) i zachowanie.
   Dotknięte wymagania: `MFA-001`–`MFA-009`, `THR-006` (przyjęte).
+- 2026-12-07: etap 7. Nowy pakiet publiczny `event` i `docs/events.md`; interfejs `store.Resets` z typem
+  `ResetToken` (rozszerza `store.Store`); w `flow` operacje na kontach, hasłach i resecie, nowe pola konfiguracji,
+  zmiana sygnatury `RemoveTOTP` (dodany argument `actor`), pięć nowych kodów; `session.Session.ID`,
+  `session.Manager.Discard`, `throttle.Limiter.Count`. Klasa: format danych (migracja 4 `sqlstore`: tabela
+  `goauthgo_reset_tokens`; token resetu 43 znaki Base64 URL) i zachowanie (logowanie konta oznaczonego do zmiany
+  hasła jest odrzucane). Dotknięte wymagania: `EVT-001`–`EVT-005`, `ACC-001`–`ACC-006`, `RST-001`–`RST-006`,
+  `PWD-009`, `PWD-010`, `SES-011` (przyjęte).
+- 2026-12-08: etap 8. W `flow`: `Reauthenticate`, `ConfirmIdentity` z typami `Components` i `Confirmation`,
+  `EndOtherSessions`, `SessionExpired`, pole konfiguracji `ReauthAttempts`, kod `reauth-session-ended`; w `session`:
+  hak `Config.Expired`, `Manager.Revoke`, `NewContext`, `FromContext`; w `event` cztery kody (`reauth-succeeded`,
+  `reauth-failed`, `sessions-ended`, `session-expired`); nowy osobny moduł `adapters/gosigngo`. Klasa: zachowanie
+  (bez zmiany formatu danych i bez migracji). Dotknięte wymagania: `REA-001`–`REA-005`, `SES-012` (przyjęte),
+  `EVT-004` (lista zdarzeń rozszerzona).
+- 2026-12-09: ADR 0007 (domyślne okno kodu TOTP zostaje ±1 okres; odstępstwo od ASVS V6.5.5 zapisane). Klasa:
+  dokumentacja.

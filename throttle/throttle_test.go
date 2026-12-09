@@ -199,7 +199,7 @@ func TestSuccessResets(t *testing.T) {
 		}
 	}
 	// licznik adresu ma nadal trzy porażki sprzed sukcesu
-	if c, _ := f.mem.AttemptCount(ctx, key("address", "192.0.2.7")); c.Failures != 3 {
+	if c, _ := f.mem.AttemptCount(ctx, keyOf("address", "192.0.2.7")); c.Failures != 3 {
 		t.Errorf("the address counter after a success: %+v", c)
 	}
 }
@@ -250,7 +250,7 @@ func TestAddress(t *testing.T) {
 	if err := f.fail("after-quiet@example.org", attacker); err != nil {
 		t.Errorf("after the quiet period: %v", err)
 	}
-	if c, _ := f.mem.AttemptCount(ctx, key("address", attacker)); c.Failures != 1 {
+	if c, _ := f.mem.AttemptCount(ctx, keyOf("address", attacker)); c.Failures != 1 {
 		t.Errorf("the address counter after the quiet period: %+v", c)
 	}
 	// pusty adres niczego nie liczy
@@ -307,13 +307,13 @@ func TestKeys(t *testing.T) {
 		{"account", "password", "login"}, {"account", "totp", "login"}, {"account", "password", "login2"},
 		{"account", "passwordl", "ogin"}, {"account", "password", ""}, {"address", "login"}, {"address", "password", "login"},
 	} {
-		k := key(c[0], c[1:]...)
+		k := keyOf(c[0], c[1:]...)
 		if prev, dup := seen[k]; dup {
 			t.Errorf("%q and %q share a key", prev, strings.Join(c, "|"))
 		}
 		seen[k] = strings.Join(c, "|")
 	}
-	k := key("account", "password", "jan.kowalski@example.org")
+	k := keyOf("account", "password", "jan.kowalski@example.org")
 	if strings.Contains(string(k[:]), "kowalski") {
 		t.Error("the key holds the login")
 	}
@@ -418,4 +418,32 @@ func Example() {
 	// Output:
 	// throttle-wait 30s
 	// 0
+}
+
+// Count liczy zdarzenia, które nie powinny być częste: po darmowych rośnie czekanie, nic nie jest blokowane,
+// a licznik wygasa.
+// REQ: RST-006
+func TestCount(t *testing.T) {
+	f := setup(t, Config{})
+	for n := 1; n <= 11; n++ {
+		if err := f.l.Count(ctx, "reset-request", "jan.kowalski@example.org"); err != nil {
+			t.Fatalf("occurrence %d: %v", n, err)
+		}
+	}
+	if err := f.l.Count(ctx, "reset-request", "jan.kowalski@example.org"); codeOf(err) != CodeWait || retryAfter(err) != 5*time.Second {
+		t.Errorf("occurrence 12: %v", err)
+	}
+	if err := f.l.Count(ctx, "reset-request", "anna.nowak@example.org"); err != nil {
+		t.Errorf("another key: %v", err)
+	}
+	if err := f.l.Count(ctx, "reset-use", "jan.kowalski@example.org"); err != nil {
+		t.Errorf("another name: %v", err)
+	}
+	f.now = f.now.Add(30 * time.Minute)
+	if err := f.l.Count(ctx, "reset-request", "jan.kowalski@example.org"); err != nil {
+		t.Errorf("after the quiet period: %v", err)
+	}
+	if err := f.l.Count(ctx, "", "x"); codeOf(err) != CodeInvalid {
+		t.Errorf("no name: %v", err)
+	}
 }

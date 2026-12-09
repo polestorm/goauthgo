@@ -20,17 +20,23 @@ func (s *Store) CreateAccount(_ context.Context, a store.Account) error
 
 func (s *Store) CreateSession(_ context.Context, n store.Session) error
 
+func (s *Store) DeleteAccountResetTokens(_ context.Context, accountID string) (int, error)
+
 func (s *Store) DeleteAccountSessions(_ context.Context, accountID string, keep ...store.TokenHash) (int, error)
 
 func (s *Store) DeleteAllSessions(context.Context) (int, error)
 
 func (s *Store) DeleteAttemptsBefore(_ context.Context, t time.Time) (int, error)
 
+func (s *Store) DeleteResetTokensBefore(_ context.Context, at time.Time) (int, error)
+
 func (s *Store) DeleteSession(_ context.Context, h store.TokenHash) error
 
 func (s *Store) DeleteSessionsBefore(_ context.Context, idle, absolute time.Time) (int, error)
 
 func (s *Store) DeleteTOTP(_ context.Context, accountID string) error
+
+func (s *Store) PutResetToken(_ context.Context, t store.ResetToken) error
 
 func (s *Store) PutTOTP(_ context.Context, t store.TOTP) error
 
@@ -39,6 +45,8 @@ func (s *Store) ReplaceBackupCodes(_ context.Context, accountID string, codes []
 func (s *Store) ReplaceSession(_ context.Context, old store.TokenHash, n store.Session) error
 
 func (s *Store) ResetAttempts(_ context.Context, k store.AttemptKey) error
+
+func (s *Store) ResetToken(_ context.Context, h store.TokenHash) (store.ResetToken, error)
 
 func (s *Store) Session(_ context.Context, h store.TokenHash) (store.Session, error)
 
@@ -51,6 +59,8 @@ func (s *Store) SetLogin(_ context.Context, id, login string) error
 func (s *Store) SetPassword(_ context.Context, id, hash string, mustChange bool, at time.Time) error
 
 func (s *Store) TOTP(_ context.Context, accountID string) (store.TOTP, error)
+
+func (s *Store) TakeResetToken(_ context.Context, h store.TokenHash) (store.ResetToken, error)
 
 func (s *Store) TouchSession(_ context.Context, h store.TokenHash, at time.Time) error
 

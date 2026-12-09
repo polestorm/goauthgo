@@ -31,6 +31,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/polestorm/goauthgo/event"
 	"github.com/polestorm/goauthgo/flow"
 	"github.com/polestorm/goauthgo/httpauth"
 	"github.com/polestorm/goauthgo/memstore"
@@ -101,7 +102,6 @@ var pendingRoutes = []struct {
 }{
 	{"POST /account/password", 7},
 	{"POST /reset", 7},
-	{"POST /sign", 8},
 }
 
 // newApp buduje całą aplikację: konto demonstracyjne, trasy, pośrednik uwierzytelniania i nagłówki odpowiedzi.
@@ -122,7 +122,11 @@ func newApp(c config) (http.Handler, error) {
 	}); err != nil {
 		return nil, err
 	}
-	if a.sessions, err = session.New(session.Config{Store: a.accounts}); err != nil {
+	events := func(_ context.Context, e event.Event) error {
+		log.Printf("event %s account=%q session=%q address=%q reason=%q detail=%q", e.Code, e.AccountID, e.SessionID, e.Address, e.Reason, e.Detail)
+		return nil
+	}
+	if a.sessions, err = session.New(session.Config{Store: a.accounts, Expired: flow.SessionExpired(events, nil)}); err != nil {
 		return nil, err
 	}
 	limiter, err := throttle.New(throttle.Config{Store: a.accounts})
@@ -133,6 +137,7 @@ func newApp(c config) (http.Handler, error) {
 		Accounts: a.accounts, Hasher: a.hasher, Limiter: limiter, Sessions: a.sessions,
 		NormalizeLogin: func(login string) string { return strings.ToLower(strings.TrimSpace(login)) },
 		Factors:        a.accounts, Issuer: "goauthgo demo",
+		Events: events,
 	}); err != nil {
 		return nil, err
 	}
@@ -156,6 +161,8 @@ func newApp(c config) (http.Handler, error) {
 	mux.Handle("POST /account/totp/enroll", auth.Require(http.HandlerFunc(a.totpEnroll)))
 	mux.Handle("POST /account/totp/confirm", auth.Require(http.HandlerFunc(a.totpConfirm)))
 	mux.Handle("POST /account/totp/disable", auth.Require(http.HandlerFunc(a.totpDisable)))
+	mux.Handle("POST /account/reauth", auth.Require(http.HandlerFunc(a.reauth)))
+	mux.Handle("POST /sign", auth.Require(http.HandlerFunc(a.sign)))
 	for _, r := range pendingRoutes {
 		mux.Handle(r.pattern, auth.Require(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			http.Error(w, "not implemented yet", http.StatusNotImplemented)
@@ -228,6 +235,14 @@ var pages = template.Must(template.New("pages").Parse(`
 <form method="post" action="/account/totp/disable"><input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><button type="submit">Turn the second factor off</button></form>
 {{else}}<p>Second factor: off.</p>
 <form method="post" action="/account/totp/enroll"><input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><button type="submit">Set up an authenticator application</button></form>{{end}}
+<h2>Confirm it is you</h2>
+<p>Changes of the second factor need a sign-in or a confirmation from the last ten minutes. Signing the sample record asks for the password every time.</p>
+<form method="post">
+<input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+<p><label>Password <input type="password" name="password" autocomplete="current-password" required></label></p>
+{{if .TOTP.Enabled}}<p><label>Code <input type="text" name="code" autocomplete="one-time-code"></label></p>{{end}}
+<p><button type="submit" formaction="/account/reauth">Confirm</button> <button type="submit" formaction="/sign">Sign the sample record</button></p>
+</form>
 <form method="post" action="/logout">
 <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
 <button type="submit">Sign out</button>
@@ -254,6 +269,15 @@ var pages = template.Must(template.New("pages").Parse(`
 <h1>Backup codes</h1>
 <p>The second factor is on. Keep these codes somewhere safe; each works once instead of the code from the application. They are shown only now.</p>
 <ul>{{range .Codes}}<li><code>{{.}}</code></li>{{end}}</ul>
+<p><a href="/account">Back to your account</a></p>
+</body>
+</html>{{end}}
+
+{{define "signed"}}{{template "head"}}
+<body>
+<h1>Signed</h1>
+<p>The sample record was signed by account <code>{{.AccountID}}</code>, confirmed with: {{.Method}}, at {{.At}}, in session <code>{{.SessionID}}</code>.</p>
+<p>A real application hands this confirmation to its signing code, for example gosigngo through the adapter in <code>adapters/gosigngo</code>.</p>
 <p><a href="/account">Back to your account</a></p>
 </body>
 </html>{{end}}
@@ -366,13 +390,21 @@ func (a *app) notice(w http.ResponseWriter, r *http.Request, err error) {
 		return
 	}
 	text := map[flow.Code]string{
-		flow.CodeReauth:          "Sign out and in again first: this needs a recent sign-in.",
+		flow.CodeReauth:          "Confirm it is you first: this needs a sign-in or a confirmation from the last ten minutes.",
+		flow.CodeFailed:          "The password is not right.",
+		flow.CodeSecondFactor:    "Type the code from your authenticator application as well.",
+		flow.CodeBusy:            "The server is busy. Try again in a moment.",
 		flow.CodeCodeFailed:      "The code is not right. Set up the application again.",
 		flow.CodeTOTPEnabled:     "The second factor is already on.",
 		flow.CodeTOTPNotEnrolled: "Start the set-up first.",
-		flow.CodeWait:            "Too many wrong codes. Wait a moment.",
-		flow.CodeLocked:          "Too many wrong codes.",
+		flow.CodeWait:            "Too many failed attempts. Wait a moment.",
+		flow.CodeLocked:          "Too many failed attempts.",
 	}[fe.Code]
+	if fe.Code == flow.CodeReauthEnded {
+		// sesja została zakończona: strona konta już się nie wyświetli
+		http.Redirect(w, r, "/login", http.StatusSeeOther)
+		return
+	}
 	if text == "" {
 		http.Error(w, "the operation is not possible at the moment", http.StatusServiceUnavailable)
 		return
@@ -405,6 +437,29 @@ func (a *app) totpDisable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/account", http.StatusSeeOther)
+}
+
+// reauth odnawia sesję po ponownym podaniu hasła (i kodu, gdy konto ma drugi składnik).
+func (a *app) reauth(w http.ResponseWriter, r *http.Request) {
+	c := flow.Credentials{Password: r.PostFormValue("password"), Code: r.PostFormValue("code")}
+	if _, err := a.flow.Reauthenticate(r.Context(), w, r, c); err != nil {
+		a.notice(w, r, err)
+		return
+	}
+	http.Redirect(w, r, "/account", http.StatusSeeOther)
+}
+
+// sign pokazuje potwierdzenie tożsamości przed pojedynczą czynnością; samego podpisu demo nie składa.
+func (a *app) sign(w http.ResponseWriter, r *http.Request) {
+	cred := flow.Credentials{Password: r.PostFormValue("password"), Code: r.PostFormValue("code")}
+	c, err := a.flow.ConfirmIdentity(r.Context(), httpauth.Session(r), cred, flow.AllComponents)
+	if err != nil {
+		a.notice(w, r, err)
+		return
+	}
+	render(w, http.StatusOK, "signed", map[string]any{
+		"AccountID": c.AccountID, "Method": c.Method, "At": c.At.Format("15:04:05"), "SessionID": c.SessionID,
+	})
 }
 
 // ping to jedyna operacja HTMX: fragment HTML z licznikiem.

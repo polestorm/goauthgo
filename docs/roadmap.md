@@ -11,10 +11,55 @@ Szacunki z 2026-11-30, w godzinach pracy z asystentem; do potwierdzenia razem z 
 | 4 | CSRF i pośrednik `httpauth` (HTMX) | 3–5 h | zrobiony 2026-12-04 |
 | 5 | ograniczanie prób, blokady, brak wyliczania kont | 4–6 h | zrobiony 2026-12-07 |
 | 6 | TOTP i kody zapasowe | 4–6 h | zrobiony 2026-12-07 |
-| 7 | reset hasła, operacje administratora, ponowne przypisanie adresu, zdarzenia | 4–6 h | — |
-| 8 | ponowne uwierzytelnienie i adapter `gosigngo` | 2–3 h | — |
+| 7 | reset hasła, operacje administratora, ponowne przypisanie adresu, zdarzenia | 4–6 h | zrobiony 2026-12-07 |
+| 8 | ponowne uwierzytelnienie i adapter `gosigngo` | 2–3 h | zrobiony 2026-12-08 |
 | 9 | utwardzanie i odbiór: katalog ataków, ZAP, fuzzing, kalibracja Argon2id, pakiet dowodów | 5–8 h | — |
 | | **razem** | **42–64 h** | |
+
+## Etap 8: co powstało (2026-12-08)
+
+- `flow.Reauthenticate`: ponowne podanie hasła (i kodu, gdy konto ma drugi składnik) w sesji żądania; po sukcesie
+  nowy token sesji, oba limity czasu od nowa i znów działają operacje wymagające niedawnego uwierzytelnienia.
+- `flow.ConfirmIdentity`: to samo sprawdzenie przed jedną czynnością (podpisem), bez zmiany sesji; `AllComponents`
+  albo `OneComponent` (samo hasło, kolejne podpisy serii).
+- Nieudane próby liczy licznik sesji, osobny od logowania; piąta z rzędu kończy sesję (`reauth-session-ended`).
+- `flow.EndOtherSessions` (wymaga niedawnego uwierzytelnienia), `flow.SessionExpired` z hakiem
+  `session.Config.Expired` (zdarzenie wygaśnięcia sesji), `session.Manager.Revoke`, `session.NewContext`
+  i `session.FromContext` (pośrednik `httpauth` używa ich do przekazania sesji).
+- Osobny moduł `adapters/gosigngo`: realizuje `ceremony.Reauthenticator` z `gosigngo`; test składa prawdziwy
+  podpis przez `ceremony.Signer` z kontem, sesją i drugim składnikiem `goauthgo`.
+- `cmd/demo`: formularz „Confirm it is you” (odnowienie sesji) i przykładowe potwierdzenie przed podpisem.
+- Przyjęte wymagania: `REA-001`–`REA-005`, `SES-012`. Cztery nowe kody zdarzeń, jeden nowy kod błędu.
+- Zmiany wobec szkiców: `REA-005` (wymiana tokenu) dotyczy tylko `Reauthenticate`, bo potwierdzenie przed
+  podpisem nie ma odpowiedzi HTTP; limit prób z `REA-002` jest na sesję, nie na konto.
+- Czego nie ma: moduł adaptera nie jest sprawdzany w CI, bo `gosigngo` jest repozytorium prywatnym bez wydanej
+  wersji (wskazuje je `replace` na katalog obok); kod jednorazowy zużyty przy logowaniu nie zadziała przy
+  podpisie w tym samym okresie 30 s (ochrona przed powtórzeniem jest wspólna); sesje usunięte przez `Sweep`
+  nie dają zdarzenia wygaśnięcia; odbiór u odbiorcy (QMS z `gosigngo`, K8) należy do etapu 9 i do QMS.
+
+## Etap 7: co powstało (2026-12-07)
+
+- `event`: zdarzenia bezpieczeństwa ze stałymi kodami (`docs/events.md`); operacje `flow` zgłaszają je funkcji
+  aplikacji przed zwróceniem wyniku, a błąd tej funkcji kończy operację błędem.
+- `store.Resets`: tokeny resetu (skrót, konto, termin) w `memstore` i `sqlstore` (migracja 4), przypadki
+  w `storetest`, także na równoczesne użycie jednego tokenu.
+- `flow`, konta: `CreateAccount`, `SetAccountState`, `Unlock`, `ChangeLogin`, `ReassignLogin`.
+- `flow`, hasła: `ChangePassword`, `RequirePasswordChange`, `ChangeRequiredPassword`; logowanie konta
+  oznaczonego do zmiany hasła kończy się kodem `login-password-change-required`, bez sesji.
+- `flow`, reset: `RequestReset` (wiadomość przez funkcję aplikacji, ta sama odpowiedź dla każdego loginu),
+  `IssueReset` (administrator), `ResetPassword` (wymaga drugiego składnika, jeśli konto go ma).
+- `session.Session.ID` (odniesienie do sesji w zdarzeniach) i `session.Manager.Discard`; `throttle.Limiter.Count`.
+- Przyjęte wymagania: `EVT-001`–`EVT-005`, `ACC-001`–`ACC-006`, `RST-001`–`RST-006`, `PWD-009`, `PWD-010`,
+  `SES-011`.
+- Zmiana wobec szkicu `RST-005`: zamiast losowego hasła tymczasowego administrator wydaje jednorazowy token,
+  którym właściciel sam ustawia hasło; nie ma wtedy hasła znanego dwóm osobom.
+- Czego nie ma: zdarzenia wygaśnięcia sesji i odrzucania sesji konta nieaktywnego przy każdym żądaniu
+  (`SES-012`; sesje takiego konta są kończone w chwili zmiany stanu), listy sesji z zakończeniem wybranej
+  (`SES-007`), limitu równoległych sesji (`SES-010`), polityki „drugi składnik wymagany” (`MFA-010`), historii
+  haseł (`PWD-014`), stron zmiany hasła i resetu w `cmd/demo`. `ReassignLogin` wykonuje dwie zmiany w magazynie
+  po kolei, nie w jednej transakcji; przy awarii między nimi próbuje przywrócić stan. `RequestReset` wysyła
+  wiadomość tylko dla istniejącego konta, więc czas odpowiedzi zależy od tego, jak szybko aplikacja oddaje
+  wiadomość do wysyłki (zalecana kolejka).
 
 ## Etap 6: co powstało (2026-12-07)
 

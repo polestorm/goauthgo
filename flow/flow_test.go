@@ -337,7 +337,7 @@ func TestRehash(t *testing.T) {
 	x := setup(t, testParams, throttle.Config{}, nil)
 	old, _ := password.Hash(goodPassword, password.Params{Memory: 64, Time: 1, Parallelism: 1})
 	changed := x.now.Add(-90 * 24 * time.Hour)
-	if err := x.mem.SetPassword(ctx, "account-1", old, true, changed); err != nil {
+	if err := x.mem.SetPassword(ctx, "account-1", old, false, changed); err != nil {
 		t.Fatal(err)
 	}
 	// nieudane logowanie niczego nie zmienia
@@ -364,7 +364,7 @@ func TestRehash(t *testing.T) {
 	if a.PasswordHash == old || x.hasher.NeedsRehash(a.PasswordHash) || password.Verify(goodPassword, a.PasswordHash) != nil {
 		t.Errorf("the hash after sign-in: %q", a.PasswordHash)
 	}
-	if !a.PasswordChangedAt.Equal(changed) || !a.MustChangePassword {
+	if !a.PasswordChangedAt.Equal(changed) || a.MustChangePassword {
 		t.Errorf("rehashing changed the date or the flag of the password: %+v", a)
 	}
 	// skrót o bieżących parametrach nie jest ruszany
@@ -435,6 +435,8 @@ func TestUnavailable(t *testing.T) {
 	<-done
 }
 
+// Login jest normalizowany funkcją aplikacji przed wyszukaniem konta, liczeniem prób i zapisem (ADR 0004).
+// REQ: ACC-002
 func TestConfig(t *testing.T) {
 	x := setup(t, testParams, throttle.Config{}, nil)
 	full := Config{Accounts: x.mem, Hasher: x.hasher, Limiter: x.limiter, Sessions: x.f.sessions}

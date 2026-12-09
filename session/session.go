@@ -32,6 +32,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"net/http"
 	"strings"
@@ -114,6 +115,12 @@ type Config struct {
 	// Persistent makes the browser keep the cookie until the absolute limit instead of forgetting it when it is
 	// closed.
 	Persistent bool
+	// Expired, when not nil, is called when a request arrives with a session that has passed a time limit,
+	// before the session is removed; limit is "idle" or "absolute". It is for the audit trail. If it returns an
+	// error, Load fails with [CodeStore] and the session stays, so that the next request reports it
+	// again. Sessions removed by [Manager.Sweep] before their owner comes back are not reported, and two
+	// requests arriving at the same moment may report one session twice.
+	Expired func(ctx context.Context, s *Session, limit string) error
 	// Now is the clock. Nil means time.Now.
 	Now func() time.Time
 }
@@ -127,6 +134,7 @@ type Manager struct {
 	touch      time.Duration
 	sameSite   http.SameSite
 	persistent bool
+	expired    func(context.Context, *Session, string) error
 	now        func() time.Time
 }
 
@@ -156,7 +164,7 @@ func New(c Config) (*Manager, error) {
 	}
 	m := &Manager{
 		store: c.Store, name: c.CookieName, idle: c.IdleTimeout, absolute: c.AbsoluteTimeout,
-		touch: c.TouchInterval, sameSite: http.SameSiteLaxMode, persistent: c.Persistent, now: c.Now,
+		touch: c.TouchInterval, sameSite: http.SameSiteLaxMode, persistent: c.Persistent, expired: c.Expired, now: c.Now,
 	}
 	if c.Strict {
 		m.sameSite = http.SameSiteStrictMode
@@ -192,6 +200,9 @@ type Session struct {
 	LastSeenAt time.Time
 	// ExpiresAt is when the session ends if nothing more is done in it.
 	ExpiresAt time.Time
+	// ID identifies the session in events and in a list of sessions. It is derived from the hash of the token
+	// and cannot be used to act in the session.
+	ID string
 	// CSRFToken is a value bound to this session that the pages of the application put into their forms and
 	// that the package csrf checks on requests that change state. It is derived from the session token with
 	// HMAC-SHA-256, so it changes whenever the session token does, it does not reveal the session token, and
@@ -283,8 +294,15 @@ func (m *Manager) view(s store.Session, csrf string) *Session {
 	}
 	return &Session{
 		AccountID: s.AccountID, Method: s.Method, Address: s.Address, AuthenticatedAt: s.AuthenticatedAt,
-		LastSeenAt: s.LastSeenAt, ExpiresAt: expires, CSRFToken: csrf, hash: s.TokenHash,
+		LastSeenAt: s.LastSeenAt, ExpiresAt: expires, CSRFToken: csrf, ID: sessionID(s.TokenHash), hash: s.TokenHash,
 	}
+}
+
+// sessionID wyprowadza z magazynowego skrótu tokenu krótki identyfikator do zdarzeń: skrót skrótu, więc nie
+// da się z niego odtworzyć ani tokenu, ani klucza w magazynie.
+func sessionID(h store.TokenHash) string {
+	sum := sha256.Sum256(append([]byte("goauthgo session id v1\x00"), h[:]...))
+	return hex.EncodeToString(sum[:8])
 }
 
 func isNotFound(err error) bool {
@@ -338,6 +356,15 @@ func (m *Manager) load(ctx context.Context, hash store.TokenHash, csrf string) (
 	}
 	now := m.now()
 	if now.Sub(rec.LastSeenAt) >= m.idle || now.Sub(rec.AuthenticatedAt) >= m.absolute {
+		if m.expired != nil {
+			limit := "idle"
+			if now.Sub(rec.AuthenticatedAt) >= m.absolute {
+				limit = "absolute"
+			}
+			if err := m.expired(ctx, m.view(rec, ""), limit); err != nil {
+				return nil, storeFailure(err)
+			}
+		}
 		if err := m.store.DeleteSession(ctx, hash); err != nil {
 			return nil, storeFailure(err)
 		}
@@ -396,6 +423,39 @@ func (m *Manager) End(ctx context.Context, w http.ResponseWriter, r *http.Reques
 		}
 	}
 	return nil
+}
+
+// Discard ends the session s and tells the browser to delete the cookie. It is for an operation that has just
+// started or renewed s and then cannot complete.
+func (m *Manager) Discard(ctx context.Context, w http.ResponseWriter, s *Session) error {
+	m.clearCookie(w)
+	if err := m.store.DeleteSession(ctx, s.hash); err != nil {
+		return storeFailure(err)
+	}
+	return nil
+}
+
+// Revoke ends the session s in the store without touching the cookie, for code that has no response to write
+// to. The cookie the browser still holds gives no access afterwards.
+func (m *Manager) Revoke(ctx context.Context, s *Session) error {
+	if err := m.store.DeleteSession(ctx, s.hash); err != nil {
+		return storeFailure(err)
+	}
+	return nil
+}
+
+type contextKey struct{}
+
+// NewContext returns a context that carries the session s. The middleware of the package httpauth puts the
+// session of the request into the context of the request this way.
+func NewContext(ctx context.Context, s *Session) context.Context {
+	return context.WithValue(ctx, contextKey{}, s)
+}
+
+// FromContext returns the session carried by ctx, or nil.
+func FromContext(ctx context.Context) *Session {
+	s, _ := ctx.Value(contextKey{}).(*Session)
+	return s
 }
 
 // EndOthers ends every session of the account of s except s itself and returns how many it ended. Offer it to

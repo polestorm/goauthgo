@@ -21,7 +21,6 @@
 package httpauth
 
 import (
-	"context"
 	"errors"
 	"net/http"
 
@@ -124,13 +123,10 @@ func plain(w http.ResponseWriter, _ *http.Request, status int, code string) {
 	w.Write([]byte(http.StatusText(status) + " [" + code + "]\n"))
 }
 
-type contextKey struct{}
-
 // Session returns the session of the request, or nil when the visitor is not signed in. It works in handlers
 // behind [Auth.Handler].
 func Session(r *http.Request) *session.Session {
-	s, _ := r.Context().Value(contextKey{}).(*session.Session)
-	return s
+	return session.FromContext(r.Context())
 }
 
 // Handler wraps the whole application. For every request it loads the session and checks the request against
@@ -159,7 +155,7 @@ func (a *Auth) Handler(next http.Handler) http.Handler {
 		}
 		if s != nil {
 			w.Header().Set("Cache-Control", "no-store")
-			r = r.WithContext(context.WithValue(r.Context(), contextKey{}, s))
+			r = r.WithContext(session.NewContext(r.Context(), s))
 		}
 		next.ServeHTTP(w, r)
 	})

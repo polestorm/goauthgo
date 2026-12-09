@@ -23,13 +23,13 @@ const modulePath = "github.com/polestorm/goauthgo"
 // publicPackages to pakiety biblioteki z publicznym API; każdy ma wzorzec api/<pakiet>.txt. Nowy pakiet dopisuje
 // się tutaj w etapie, który go tworzy (docs/design.md, docs/roadmap.md).
 var publicPackages = []string{
-	"csrf", "flow", "httpauth", "memstore", "password", "session", "sqlstore", "store", "storetest", "throttle", "totp",
+	"csrf", "event", "flow", "httpauth", "memstore", "password", "session", "sqlstore", "store", "storetest", "throttle", "totp",
 }
 
 // libraryPackages to wszystkie pakiety biblioteki (bez narzędzi testów i bez cmd/): ich importy pilnuje
 // TestNoIOImports.
 var libraryPackages = []string{
-	"csrf", "flow", "httpauth", "internal/argon2", "internal/blake2b", "memstore", "password", "session", "sqlstore",
+	"csrf", "event", "flow", "httpauth", "internal/argon2", "internal/blake2b", "memstore", "password", "session", "sqlstore",
 	"store", "storetest", "throttle", "totp",
 }
 
@@ -44,7 +44,7 @@ var moduleImports = map[string][]string{
 	"session":         {"store"},
 	"httpauth":        {"csrf", "session"},
 	"throttle":        {"store"},
-	"flow":            {"password", "session", "store", "throttle", "totp"},
+	"flow":            {"event", "password", "session", "store", "throttle", "totp"},
 }
 
 // packageImports to wyjątki od allowedImports dla pojedynczych pakietów: sqlstore dostaje od aplikacji otwarte
@@ -73,7 +73,7 @@ var allowedImports = map[string]bool{
 
 // goDirSkip to katalogi, w których nie szukamy pakietów biblioteki ani plików repozytorium do sprawdzenia.
 func goDirSkip(p string, d os.DirEntry) bool {
-	return p == "tools" || p == "testdata" || p == "out" || p == "ref" || strings.HasPrefix(d.Name(), ".") && p != "."
+	return p == "tools" || p == "adapters" || p == "testdata" || p == "out" || p == "ref" || strings.HasPrefix(d.Name(), ".") && p != "."
 }
 
 // requirementDocs zwraca pliki wymagań poza README i mapą norm.

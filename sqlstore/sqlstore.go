@@ -509,3 +509,61 @@ func (s *Store) CountBackupCodes(ctx context.Context, accountID string) (int, er
 	}
 	return n, nil
 }
+
+// PutResetToken implements [store.Resets].
+func (s *Store) PutResetToken(ctx context.Context, t store.ResetToken) error {
+	if t.AccountID == "" {
+		return store.Fail(store.CodeInvalid, "the token needs an account ID", nil)
+	}
+	res, err := s.db.ExecContext(ctx, `INSERT INTO goauthgo_reset_tokens (token_hash, account_id, expires_at)
+		VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, t.Hash[:], t.AccountID, t.ExpiresAt.UTC())
+	if err != nil {
+		if sqlState(err) == foreignKeyViolation {
+			return notFound("the account of the token")
+		}
+		return failure(err)
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return failure(err)
+	} else if n == 0 {
+		return store.Fail(store.CodeConflict, "the token hash is taken", nil)
+	}
+	return nil
+}
+
+func scanReset(row scanner) (store.ResetToken, error) {
+	var t store.ResetToken
+	var h []byte
+	err := row.Scan(&h, &t.AccountID, &t.ExpiresAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return store.ResetToken{}, notFound("the reset token")
+	}
+	if err != nil {
+		return store.ResetToken{}, failure(err)
+	}
+	copy(t.Hash[:], h)
+	return t, nil
+}
+
+// ResetToken implements [store.Resets].
+func (s *Store) ResetToken(ctx context.Context, h store.TokenHash) (store.ResetToken, error) {
+	return scanReset(s.db.QueryRowContext(ctx,
+		`SELECT token_hash, account_id, expires_at FROM goauthgo_reset_tokens WHERE token_hash = $1`, h[:]))
+}
+
+// TakeResetToken implements [store.Resets]. One statement removes the row and returns it, so a token cannot be
+// taken twice.
+func (s *Store) TakeResetToken(ctx context.Context, h store.TokenHash) (store.ResetToken, error) {
+	return scanReset(s.db.QueryRowContext(ctx,
+		`DELETE FROM goauthgo_reset_tokens WHERE token_hash = $1 RETURNING token_hash, account_id, expires_at`, h[:]))
+}
+
+// DeleteAccountResetTokens implements [store.Resets].
+func (s *Store) DeleteAccountResetTokens(ctx context.Context, accountID string) (int, error) {
+	return count(s.db.ExecContext(ctx, `DELETE FROM goauthgo_reset_tokens WHERE account_id = $1`, accountID))
+}
+
+// DeleteResetTokensBefore implements [store.Resets].
+func (s *Store) DeleteResetTokensBefore(ctx context.Context, t time.Time) (int, error) {
+	return count(s.db.ExecContext(ctx, `DELETE FROM goauthgo_reset_tokens WHERE expires_at < $1`, t.UTC()))
+}

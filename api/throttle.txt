@@ -70,6 +70,8 @@ func (e *Error) Unwrap() error
 
 func (l *Limiter) Begin(ctx context.Context, factor, subject, address string) error
 
+func (l *Limiter) Count(ctx context.Context, name, key string) error
+
 func (l *Limiter) Fail(ctx context.Context, address string) error
 
 func (l *Limiter) Reset(ctx context.Context, factor, subject string) error

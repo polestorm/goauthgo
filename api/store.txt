@@ -98,6 +98,26 @@ type Factors interface {
 	CountBackupCodes(ctx context.Context, accountID string) (int, error)
 }
 
+type ResetToken struct {
+	Hash TokenHash
+
+	AccountID string
+
+	ExpiresAt time.Time
+}
+
+type Resets interface {
+	PutResetToken(ctx context.Context, t ResetToken) error
+
+	ResetToken(ctx context.Context, h TokenHash) (ResetToken, error)
+
+	TakeResetToken(ctx context.Context, h TokenHash) (ResetToken, error)
+
+	DeleteAccountResetTokens(ctx context.Context, accountID string) (int, error)
+
+	DeleteResetTokensBefore(ctx context.Context, t time.Time) (int, error)
+}
+
 type Session struct {
 	TokenHash TokenHash
 
@@ -137,6 +157,7 @@ type Store interface {
 	Sessions
 	Attempts
 	Factors
+	Resets
 }
 
 type TOTP struct {

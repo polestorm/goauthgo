@@ -55,7 +55,7 @@ Pytanie 12 powstało w etapie 1 (2026-12-01).
 
 Pytanie 13 powstało w etapie 6 (2026-12-07).
 
-13. **Domyślne okno kodu TOTP.** ADR 0001 pkt 6 mówi „okno ±1 krok”, co zgadza się z RFC 6238 pkt 5.2 i NIST
+13. ~~**Domyślne okno kodu TOTP.**~~ Rozstrzygnięte 2026-12-09: ADR 0007 (±1 okres, zgodnie z rekomendacją). ADR 0001 pkt 6 mówi „okno ±1 krok”, co zgadza się z RFC 6238 pkt 5.2 i NIST
     pkt 3.1.4.2, ale kod jest wtedy przyjmowany do 90 s od początku swojego okresu, a ASVS V6.5.5 mówi o czasie
     życia najwyżej 30 s. Możliwości wartości domyślnej: (a) ±1 okres (jak w ADR 0001; toleruje zegar telefonu
     odchylony o pół minuty w obie strony); (b) bieżący i poprzedni okres (toleruje wpisywanie i opóźnienie, nie

@@ -1,0 +1,80 @@
+package github.com/polestorm/goauthgo/event
+
+const (
+	LoginSucceeded Code = "login-succeeded"
+
+	LoginFailed Code = "login-failed"
+
+	Logout Code = "logout"
+
+	PasswordChanged Code = "password-changed"
+
+	ResetRequested Code = "reset-requested"
+
+	ResetIssued Code = "reset-issued"
+
+	ResetCompleted Code = "reset-completed"
+
+	ResetFailed Code = "reset-failed"
+
+	TOTPEnabled Code = "totp-enabled"
+
+	TOTPDisabled Code = "totp-disabled"
+
+	TOTPRemoved Code = "totp-removed"
+
+	BackupCodesIssued Code = "backup-codes-issued"
+
+	BackupCodeUsed Code = "backup-code-used"
+
+	AccountCreated Code = "account-created"
+
+	AccountStateChanged Code = "account-state-changed"
+
+	FactorUnlocked Code = "factor-unlocked"
+
+	LoginChanged Code = "login-changed"
+
+	LoginReassigned Code = "login-reassigned"
+
+	ReauthSucceeded Code = "reauth-succeeded"
+
+	ReauthFailed Code = "reauth-failed"
+
+	SessionsEnded Code = "sessions-ended"
+
+	SessionExpired Code = "session-expired"
+)
+
+type Code string
+
+type Event struct {
+	Code Code
+
+	At time.Time
+
+	AccountID string
+
+	Actor string
+
+	SessionID string
+
+	Address string
+
+	Method string
+
+	Reason string
+
+	Detail string
+
+	OldLogin string
+	NewLogin string
+
+	OtherAccountID string
+
+	Notify bool
+
+	NotifyLogins []string
+}
+
+type Sink func(ctx context.Context, e Event) error

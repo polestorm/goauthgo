@@ -16,6 +16,13 @@ i V7 (brzmienie sprawdzone 2026-12-04).
 | SES-008 | Można zakończyć wszystkie sesje wskazanego konta, wszystkie poza bieżącą i wszystkie sesje wszystkich kont (operacje dla administratora i dla aplikacji po zmianie składnika uwierzytelniania). |
 | SES-009 | Sesja zapisuje sposób uwierzytelnienia (np. `password`, `password+totp`) i jego czas tak, jak podał je wywołujący przy `Start`; zmienia je tylko `Renew`. Biblioteka sama nie podnosi zapisanego sposobu. |
 
+Przyjęte w etapie 7 (2026-12-07).
+
+| Id | Wymaganie |
+|---|---|
+| SES-011 | Po zmianie hasła i po zmianie ustawień TOTP aplikacja może jednym wywołaniem zakończyć wszystkie pozostałe sesje konta; po resecie hasła, po zablokowaniu albo zamknięciu konta i po oznaczeniu hasła do zmiany biblioteka kończy wszystkie sesje sama. |
+| SES-012 | Każde żądanie weryfikuje token w magazynie po stronie serwera; sesja wygasła albo zakończona jest odrzucana. Sesje konta, które przestaje być aktywne, biblioteka kończy w chwili zmiany stanu (`flow.SetAccountState`), więc nie ma sesji konta nieaktywnego do odrzucenia. Żądanie z sesją po limicie czasu jest zgłaszane funkcji aplikacji (`session.Config.Expired`, zdarzenie `session-expired`), zanim sesja zostanie usunięta; sesje usunięte przez `Sweep` nie są zgłaszane (przyjęte w etapie 8). |
+
 Status: szkic
 
 Szkice z etapu 0 (2026-11-30); należą do etapów z kontami, zdarzeniami i pomiarem wydajności (7 i 9).
@@ -24,6 +31,4 @@ Szkice z etapu 0 (2026-11-30); należą do etapów z kontami, zdarzeniami i pomi
 |---|---|
 | SES-007 | Konto może wylistować swoje aktywne sesje (czas utworzenia, ostatnia aktywność, adres) oraz zakończyć wybraną, wszystkie albo wszystkie poza bieżącą. |
 | SES-010 | Limit równoległych sesji konta jest opcją; po jego osiągnięciu kończona jest najstarsza sesja albo logowanie jest odrzucane (wybór w konfiguracji). |
-| SES-011 | Po zmianie hasła i po zmianie ustawień TOTP wywołujący może jednym wywołaniem zakończyć wszystkie pozostałe sesje konta; po resecie hasła kończone są wszystkie. |
-| SES-012 | Każde żądanie weryfikuje token w magazynie po stronie serwera; sesja wygasła, zakończona albo należąca do konta nieaktywnego jest odrzucana, a wygaśnięcie emituje zdarzenie. |
 | SES-013 | Obsługa żądania z ważną sesją, bez czasu magazynu, trwa poniżej 50 µs (`tools/bench`). |

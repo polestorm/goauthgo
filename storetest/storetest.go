@@ -33,6 +33,7 @@ func Run(t *testing.T, open func(t *testing.T) store.Store) {
 		{"ReplaceSession", testReplaceSession},
 		{"Attempts", testAttempts},
 		{"Factors", testFactors},
+		{"Resets", testResets},
 		{"Concurrent", testConcurrent},
 	} {
 		t.Run(c.name, func(t *testing.T) { c.run(t, open(t)) })
@@ -302,6 +303,51 @@ func testReplaceSession(t *testing.T, s store.Store) {
 	}
 }
 
+func testResets(t *testing.T, s store.Store) {
+	a, b := mustCreate(t, s, 1), mustCreate(t, s, 2)
+	tok := store.ResetToken{Hash: hash(1), AccountID: a.ID, ExpiresAt: base.Add(30 * time.Minute)}
+	_, err := s.ResetToken(ctx, tok.Hash)
+	want(t, "a token that was never issued", err, store.CodeNotFound)
+	want(t, "PutResetToken", s.PutResetToken(ctx, tok), "")
+	want(t, "a taken hash", s.PutResetToken(ctx, tok), store.CodeConflict)
+	want(t, "a token of a missing account", s.PutResetToken(ctx, store.ResetToken{Hash: hash(2), AccountID: "missing", ExpiresAt: base}), store.CodeNotFound)
+	want(t, "a token without an account", s.PutResetToken(ctx, store.ResetToken{Hash: hash(2), ExpiresAt: base}), store.CodeInvalid)
+	// odczyt nie zużywa tokenu; wzięcie zużywa go dokładnie raz
+	for i := 0; i < 2; i++ {
+		if got, err := s.ResetToken(ctx, tok.Hash); err != nil || got.AccountID != a.ID || !got.ExpiresAt.Equal(tok.ExpiresAt) || got.Hash != tok.Hash {
+			t.Fatalf("ResetToken: %+v, %v", got, err)
+		}
+	}
+	if got, err := s.TakeResetToken(ctx, tok.Hash); err != nil || got.AccountID != a.ID || !got.ExpiresAt.Equal(tok.ExpiresAt) {
+		t.Fatalf("TakeResetToken: %+v, %v", got, err)
+	}
+	_, err = s.TakeResetToken(ctx, tok.Hash)
+	want(t, "taking a token twice", err, store.CodeNotFound)
+	_, err = s.ResetToken(ctx, tok.Hash)
+	want(t, "reading a used token", err, store.CodeNotFound)
+
+	// tokeny konta a: 3 i 4; konta b: 5 (wygasły) i 6
+	for n, tk := range map[int]store.ResetToken{
+		3: {AccountID: a.ID, ExpiresAt: base.Add(time.Hour)}, 4: {AccountID: a.ID, ExpiresAt: base.Add(2 * time.Hour)},
+		5: {AccountID: b.ID, ExpiresAt: base.Add(-time.Hour)}, 6: {AccountID: b.ID, ExpiresAt: base},
+	} {
+		tk.Hash = hash(n)
+		want(t, "PutResetToken", s.PutResetToken(ctx, tk), "")
+	}
+	if n, err := s.DeleteResetTokensBefore(ctx, base); n != 1 || err != nil {
+		t.Errorf("DeleteResetTokensBefore: %d, %v", n, err)
+	}
+	if n, err := s.DeleteAccountResetTokens(ctx, a.ID); n != 2 || err != nil {
+		t.Errorf("DeleteAccountResetTokens: %d, %v", n, err)
+	}
+	if _, err = s.ResetToken(ctx, hash(6)); err != nil {
+		t.Errorf("the token of another account: %v", err)
+	}
+	if n, err := s.DeleteAccountResetTokens(ctx, a.ID); n != 0 || err != nil {
+		t.Errorf("DeleteAccountResetTokens with nothing left: %d, %v", n, err)
+	}
+}
+
 func codeHash(n int) store.CodeHash {
 	var h store.CodeHash
 	h[0], h[31] = byte(n), 0x3c
@@ -511,6 +557,12 @@ func testConcurrent(t *testing.T, s store.Store) {
 	ok, codes = race(func(int) error { return s.UseBackupCode(ctx, a.ID, codeHash(1)) })
 	if ok != 1 || codes[store.CodeNotFound] != workers-1 {
 		t.Errorf("UseBackupCode with one code: %d succeeded, refusals %v", ok, codes)
+	}
+
+	want(t, "PutResetToken", s.PutResetToken(ctx, store.ResetToken{Hash: hash(90), AccountID: a.ID, ExpiresAt: base}), "")
+	ok, codes = race(func(int) error { _, err := s.TakeResetToken(ctx, hash(90)); return err })
+	if ok != 1 || codes[store.CodeNotFound] != workers-1 {
+		t.Errorf("TakeResetToken of one token: %d succeeded, refusals %v", ok, codes)
 	}
 
 	// licznik prób: z tych, którzy odczytali ten sam stan, zmienia go dokładnie jeden, i tak dziesięć razy

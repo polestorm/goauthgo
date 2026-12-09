@@ -4,13 +4,15 @@ Authentication for server-rendered Go web applications with local accounts: pass
 CSRF protection, throttling and lockout, TOTP, password reset and re-authentication before an electronic signature.
 Written from NIST SP 800-63B, the OWASP ASVS and the RFCs. No cgo, no dependencies outside the Go standard library.
 
-**Status: stage 6 of 9 done (2026-12-07). The package `password` hashes and verifies passwords with Argon2id,
+**Status: stage 8 of 9 done (2026-12-08). The package `password` hashes and verifies passwords with Argon2id,
 checks new passwords against a policy and a list of common passwords, and limits concurrent hashing. The package
 `session` issues and checks session cookies, `sqlstore` keeps accounts and sessions in PostgreSQL, and `csrf`
 with the middleware `httpauth` refuse forged requests and guard the pages of signed-in users, also for HTMX.
 `throttle` limits failed attempts, `totp` implements one-time codes, and `flow` ties the parts into sign-in
-with an optional second factor. Password reset, account management and security events are not written yet.** Do not use it in production: there are no security events for an audit trail yet and the Argon2id parameters
-are not calibrated.
+with an optional second factor, account management, password change, password reset and re-authentication
+before a signature, reporting every outcome as a security event. The hardening stage is not done yet.** Do not
+use it in production: the Argon2id parameters are not calibrated and the attack catalogue, the scan
+and the long fuzzing campaigns of the last stage have not been run.
 
 ```go
 hasher, err := password.NewHasher(password.Config{}) // one per application; limits concurrent hashing
@@ -90,8 +92,38 @@ codes, err := f.ConfirmTOTP(ctx, w, r, s, typed)  // in force after one right co
 
 HOTP and TOTP pass every test value of RFC 4226 and RFC 6238. A code is accepted once, in a window of one period
 each way. Known limits: TOTP is not phishing-resistant; with the default window a code is accepted for up to 90
-seconds, longer than the 30 seconds of ASVS V6.5.5 ([open question 13](docs/adr/open-questions.md)); the
+seconds, longer than the 30 seconds of ASVS V6.5.5 ([ADR 0007](docs/adr/0007-totp-window.md)); the
 application draws the QR code itself; backup codes are 24 characters long.
+
+Accounts, passwords and recovery are operations of the same `flow.Flow`:
+
+```go
+acc, err := f.CreateAccount(ctx, admin, login)           // no password yet
+msg, err := f.IssueReset(ctx, admin, acc.ID)             // a one-time token the owner sets the password with
+err = f.RequestReset(ctx, r, login)                      // "forgot password": same answer for every login
+err = f.ResetPassword(ctx, r, token, newPassword, code)  // needs the second factor if the account has one
+err = f.ChangePassword(ctx, s, current, newPassword)
+```
+
+Accounts are never deleted, only closed, and a closed account keeps its login until an administrator gives it
+to another account. An administrator starts a reset but never chooses or learns a password. Every operation
+reports a security event ([list](docs/events.md)) to the application before it returns, and fails if the
+application cannot record it. Known limit: the library does not send e-mail, so the time of the answer to a
+reset request depends on how fast the application hands the message over.
+
+Before a sensitive change or an electronic signature the user proves their identity again in the same session:
+
+```go
+s, err = f.Reauthenticate(ctx, w, r, flow.Credentials{Password: pw, Code: code}) // new token, limits start anew
+c, err := f.ConfirmIdentity(ctx, s, flow.Credentials{Password: pw, Code: code}, flow.AllComponents) // one act
+```
+
+`Reauthenticate` renews the session, after which the operations that need a recent authentication work for ten
+minutes. `ConfirmIdentity` checks the credentials for one act and leaves the session as it is; the module
+[`adapters/gosigngo`](adapters/gosigngo) turns it into the `Reauthenticator` of the signing library gosigngo.
+Failed attempts are counted on the session, apart from sign-in, and the fifth in a row ends the session. Known
+limits: a one-time code used to sign in cannot be used again to sign within the same 30 seconds; the adapter
+module is not tested in CI while gosigngo is private.
 
 Argon2id and BLAKE2b are written in this module from RFC 9106 and RFC 7693. They pass every test vector of both
 documents, and Argon2id gives the same output as `golang.org/x/crypto/argon2` v0.59.0 on 100,000 random inputs
@@ -102,7 +134,7 @@ implementation was 7 to 21 % slower than `x/crypto` on darwin/arm64; there is no
 - the stages: [docs/roadmap.md](docs/roadmap.md)
 - how it is put together: [docs/design.md](docs/design.md)
 - what we may read and what we may not: [docs/provenance.md](docs/provenance.md)
-- error codes: [docs/errors.md](docs/errors.md)
+- error codes: [docs/errors.md](docs/errors.md); security events: [docs/events.md](docs/events.md)
 - decisions still open: [docs/adr/open-questions.md](docs/adr/open-questions.md)
 - which point of ASVS 5.0.0, NIST SP 800-63B-4, Part 11 §11.300 and Annex 11 maps to what (a draft until the code
   exists): [requirements/standards.md](requirements/standards.md)

@@ -22,6 +22,7 @@ type Store struct {
 	attempts map[store.AttemptKey]store.AttemptCount
 	totp     map[string]store.TOTP
 	codes    map[string]map[store.CodeHash]bool
+	resets   map[store.TokenHash]store.ResetToken
 }
 
 var _ store.Store = (*Store)(nil)
@@ -32,6 +33,7 @@ func New() *Store {
 		accounts: map[string]*store.Account{}, logins: map[string]string{},
 		sessions: map[store.TokenHash]store.Session{}, attempts: map[store.AttemptKey]store.AttemptCount{},
 		totp: map[string]store.TOTP{}, codes: map[string]map[store.CodeHash]bool{},
+		resets: map[store.TokenHash]store.ResetToken{},
 	}
 }
 
@@ -374,4 +376,67 @@ func (s *Store) CountBackupCodes(_ context.Context, accountID string) (int, erro
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return len(s.codes[accountID]), nil
+}
+
+// PutResetToken implements [store.Resets].
+func (s *Store) PutResetToken(_ context.Context, t store.ResetToken) error {
+	if t.AccountID == "" {
+		return store.Fail(store.CodeInvalid, "the token needs an account ID", nil)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.accounts[t.AccountID]; !ok {
+		return notFound("the account of the token")
+	}
+	if _, taken := s.resets[t.Hash]; taken {
+		return store.Fail(store.CodeConflict, "the token hash is taken", nil)
+	}
+	s.resets[t.Hash] = t
+	return nil
+}
+
+// ResetToken implements [store.Resets].
+func (s *Store) ResetToken(_ context.Context, h store.TokenHash) (store.ResetToken, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	t, ok := s.resets[h]
+	if !ok {
+		return store.ResetToken{}, notFound("the reset token")
+	}
+	return t, nil
+}
+
+// TakeResetToken implements [store.Resets].
+func (s *Store) TakeResetToken(_ context.Context, h store.TokenHash) (store.ResetToken, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	t, ok := s.resets[h]
+	if !ok {
+		return store.ResetToken{}, notFound("the reset token")
+	}
+	delete(s.resets, h)
+	return t, nil
+}
+
+func (s *Store) deleteResets(match func(store.ResetToken) bool) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := 0
+	for h, t := range s.resets {
+		if match(t) {
+			delete(s.resets, h)
+			n++
+		}
+	}
+	return n
+}
+
+// DeleteAccountResetTokens implements [store.Resets].
+func (s *Store) DeleteAccountResetTokens(_ context.Context, accountID string) (int, error) {
+	return s.deleteResets(func(t store.ResetToken) bool { return t.AccountID == accountID }), nil
+}
+
+// DeleteResetTokensBefore implements [store.Resets].
+func (s *Store) DeleteResetTokensBefore(_ context.Context, at time.Time) (int, error) {
+	return s.deleteResets(func(t store.ResetToken) bool { return t.ExpiresAt.Before(at) }), nil
 }

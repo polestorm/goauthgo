@@ -10,7 +10,10 @@ lokalny przebieg sprawdzający (45 s, `-parallel 2`, bez znalezisk). Kampanię o
 biegła 2026-12-05 na M5 Pro: każdy fuzzer 6 procesów przez 4 h, czyli 24 h rdzenia, bez znalezisk (wiersze w tabeli
 „Przebiegi”; `FuzzParsePHC` gathering baseline coverage potwierdzone w dzienniku stacji). `FuzzParseForm`
 (etap 4) przeszedł lokalny przebieg sprawdzający (45 s, `-parallel 2`, bez znalezisk). Kampanię trzech fuzzerów
-na commicie `0e2f8ad` zlecono 2026-12-07 na M6 (kolejka): każdy 2 procesy przez 12 h, czyli 24 h rdzenia.
+na commicie `0e2f8ad` biegła 2026-12-07 i 08 na M6: każdy 2 procesy przez 12 h, czyli 24 h rdzenia, bez
+znalezisk (wiersze w tabeli „Przebiegi”; `gathering baseline coverage` w dziennikach wszystkich trzech; nowych
+wejść powodujących błąd nie ma, więc do `testdata/fuzz` nic nie doszło). `FuzzParseOTPAuth` (etap 6) miał dotąd tylko lokalny przebieg
+sprawdzający (60 s, `-parallel 2`, bez znalezisk).
 
 ## Gdzie wolno uruchamiać
 
@@ -81,3 +84,6 @@ Ta tabela musi być ostatnia w pliku: `tools/fuzz` dopisuje wiersze na jego koń
 | 2026-12-02 04:11 | `aa44f34` | Mac mini M6 (Apple M6, darwin/arm64), 6 procesów, 150 h rdzenia | `FuzzParsePHC` (./password) | 25h0m0s | 29049173037 | ok |
 | 2026-12-05 03:41 | `b599f27` | Mac mini M5 Pro (darwin/arm64), 6 procesów, 24 h rdzenia | `FuzzParsePHC` (./password) | 4h0m0s | 4484833394 | ok |
 | 2026-12-05 03:41 | `b599f27` | Mac mini M5 Pro (darwin/arm64), 6 procesów, 24 h rdzenia | `FuzzParseCookie` (./session) | 4h0m0s | 2421084245 | ok |
+| 2026-12-07 17:36 | `0e2f8ad` | Mac mini M6 (Apple M6, darwin/arm64), 2 procesy, 24 h rdzenia | `FuzzParsePHC` (./password) | 12h0m1s | 4553913252 | ok |
+| 2026-12-07 17:36 | `0e2f8ad` | Mac mini M6 (Apple M6, darwin/arm64), 2 procesy, 24 h rdzenia | `FuzzParseForm` (./csrf) | 12h0m1s | 3029517822 | ok |
+| 2026-12-07 17:36 | `0e2f8ad` | Mac mini M6 (Apple M6, darwin/arm64), 2 procesy, 24 h rdzenia | `FuzzParseCookie` (./session) | 12h0m1s | 3048837343 | ok |

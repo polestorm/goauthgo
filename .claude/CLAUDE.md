@@ -7,12 +7,13 @@ podpisem elektronicznym, zdarzenia bezpieczeństwa dla ścieżki audytu. Projekt
 Reguły wspólne rodziny go*go są w `~/.claude/CLAUDE.md` (sekcja „Układ repozytoriów go*go” i następne) i nie są tu
 powtarzane. Ten plik podaje to, co własne dla projektu.
 
-**Stan 2026-12-07: etapy 0–6 zrobione (narzędzia, mapa norm, `password`, `store`, `memstore`, `sqlstore`,
-`storetest`, `session`, `csrf`, `httpauth`, `throttle`, `totp`, `flow` z logowaniem i drugim składnikiem,
+**Stan 2026-12-08: etapy 0–8 zrobione (narzędzia, mapa norm, `password`, `store`, `memstore`, `sqlstore`,
+`storetest`, `session`, `csrf`, `httpauth`, `throttle`, `totp`, `event`, `flow` z logowaniem, drugim składnikiem,
+kontami, zmianą i resetem hasła oraz ponownym uwierzytelnieniem, osobny moduł `adapters/gosigngo`,
 `cmd/demo`, `tools/compare`, `tools/pwlist`, `tools/pgtest`); kampania trzech fuzzerów na commicie `0e2f8ad`
-zlecona na M6 (wynik do dopisania do `docs/fuzzing.md`), `FuzzParseOTPAuth` kampanii jeszcze nie miał.**
+skończyła się na M6 bez znalezisk (`docs/fuzzing.md`), `FuzzParseOTPAuth` kampanii jeszcze nie miał.**
 ADR 0001 jest propozycją do potwierdzenia przez właściciela; ADR 0003 (2026-12-01) rozstrzyga pytania 7–9, ADR 0004 pytania 5 i 12,
-ADR 0005 pytanie 2, ADR 0006 pytanie 11; pytania 10 (pieprz) i 13 (okno kodu TOTP) zostają otwarte. Zacznij od
+ADR 0005 pytanie 2, ADR 0006 pytanie 11, ADR 0007 pytanie 13; pytanie 10 (pieprz) zostaje otwarte. Zacznij od
 `README.md`, potem `docs/adr/0001-scope-and-acceptance.md`, `docs/design.md`, `docs/roadmap.md`,
 `docs/provenance.md` i `docs/adr/open-questions.md`.
 
@@ -51,9 +52,9 @@ ADR 0005 pytanie 2, ADR 0006 pytanie 11; pytania 10 (pieprz) i 13 (okno kodu TOT
 
 ## Jak pracujemy
 
-- etapy z `docs/roadmap.md`; **następny krok: etap 7** (reset hasła, operacje administratora, ponowne
-  przypisanie adresu, zdarzenia), zaczynany od przeglądu szkiców `RST-*`, `ACC-*`, `EVT-*`; nowe operacje
-  trafiają do `flow`, dane do `store` (ADR 0005); htmx 4 dziedziczy atrybuty tylko z dopiskiem `:inherited` (znalezisko etapu 4);
+- etapy z `docs/roadmap.md`; **następny krok: etap 9** (utwardzanie i odbiór: katalog ataków, ZAP, fuzzing,
+  kalibracja Argon2id, pakiet dowodów, pozostałe szkice wymagań i przyjęcie mapy norm); nowe operacje trafiają
+  do `flow`, dane do `store` (ADR 0005), każda operacja zgłasza zdarzenie (`docs/events.md`); htmx 4 dziedziczy atrybuty tylko z dopiskiem `:inherited` (znalezisko etapu 4);
   każdy etap, który dodaje dane do magazynu, dodaje interfejs w `store`, przypadki w `storetest`, implementację
   w `memstore` i `sqlstore` oraz migrację (ADR 0005);
 - przed testami: `go -C tools/fetch run . -root ../..` (bez pobranych danych testy wektorów i `TestStandardsCoverage`
@@ -61,6 +62,7 @@ ADR 0005 pytanie 2, ADR 0006 pytanie 11; pytania 10 (pieprz) i 13 (okno kodu TOT
   po zmianie `store`, `sqlstore` albo `storetest`: `go -C tools/pgtest test ./...` (pobiera PostgreSQL do
   `out/pgtest`; wersja przez `GOAUTHGO_PG_VERSION=16|17|18`);
   po zmianie źródła listy haseł: `go -C tools/pwlist run . -root ../..`;
+  po zmianie `flow` albo `session`: `go -C adapters/gosigngo test ./...` (wymaga `../gosigngo` obok; nie biegnie w CI);
 - najpierw test (wektor, wymaganie ASVS, scenariusz ataku), potem kod;
 - repozytorium `github.com/polestorm/goauthgo` (prywatne, założone 2026-12-01); commit i push tylko na prośbę.
 

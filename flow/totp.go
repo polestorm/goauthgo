@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/polestorm/goauthgo/event"
 	"github.com/polestorm/goauthgo/session"
 	"github.com/polestorm/goauthgo/store"
 	"github.com/polestorm/goauthgo/totp"
@@ -229,8 +230,14 @@ func (f *Flow) ConfirmTOTP(ctx context.Context, w http.ResponseWriter, r *http.R
 	if err != nil {
 		return nil, err
 	}
-	if _, err := f.sessions.Renew(ctx, w, r, MethodPasswordTOTP); err != nil {
+	renewed, err := f.sessions.Renew(ctx, w, r, MethodPasswordTOTP)
+	if err != nil {
 		return nil, unavailable(err)
+	}
+	for _, code := range []event.Code{event.TOTPEnabled, event.BackupCodesIssued} {
+		if err := f.emit(ctx, event.Event{Code: code, AccountID: s.AccountID, SessionID: renewed.ID, Notify: true, NotifyLogins: f.logins(ctx, s.AccountID)}); err != nil {
+			return nil, err
+		}
 	}
 	return codes, nil
 }
@@ -269,7 +276,23 @@ func (f *Flow) NewBackupCodes(ctx context.Context, s *session.Session) ([]string
 	if err != nil {
 		return nil, unavailable(err)
 	}
-	return f.issueBackupCodes(ctx, s.AccountID)
+	codes, err := f.issueBackupCodes(ctx, s.AccountID)
+	if err != nil {
+		return nil, err
+	}
+	if err := f.emit(ctx, event.Event{Code: event.BackupCodesIssued, AccountID: s.AccountID, SessionID: s.ID, Notify: true, NotifyLogins: f.logins(ctx, s.AccountID)}); err != nil {
+		return nil, err
+	}
+	return codes, nil
+}
+
+// logins zwraca login konta jako adres do powiadomienia; przy błędzie magazynu lista jest pusta.
+func (f *Flow) logins(ctx context.Context, accountID string) []string {
+	acc, err := f.accounts.Account(ctx, accountID)
+	if err != nil {
+		return nil
+	}
+	return []string{acc.Login}
 }
 
 // DisableTOTP removes the generator and the backup codes of the account of the session; the account then signs
@@ -279,13 +302,24 @@ func (f *Flow) DisableTOTP(ctx context.Context, s *session.Session) error {
 	if err := f.recent(s); err != nil {
 		return err
 	}
-	return f.RemoveTOTP(ctx, s.AccountID)
+	if err := f.removeTOTP(ctx, s.AccountID); err != nil {
+		return err
+	}
+	return f.emit(ctx, event.Event{Code: event.TOTPDisabled, AccountID: s.AccountID, SessionID: s.ID, Notify: true, NotifyLogins: f.logins(ctx, s.AccountID)})
 }
 
 // RemoveTOTP removes the generator and the backup codes of an account and clears their counters of failed
 // attempts. It is the operation of an administrator for a user who lost the device; the application must check
-// who calls it and should end the sessions of the account ([session.Manager.EndAccount]).
-func (f *Flow) RemoveTOTP(ctx context.Context, accountID string) error {
+// who calls it and should end the sessions of the account ([session.Manager.EndAccount]). actor identifies the
+// administrator in the event.
+func (f *Flow) RemoveTOTP(ctx context.Context, actor, accountID string) error {
+	if err := f.removeTOTP(ctx, accountID); err != nil {
+		return err
+	}
+	return f.emit(ctx, event.Event{Code: event.TOTPRemoved, AccountID: accountID, Actor: actor, Notify: true, NotifyLogins: f.logins(ctx, accountID)})
+}
+
+func (f *Flow) removeTOTP(ctx context.Context, accountID string) error {
 	if f.factors == nil {
 		return fail(CodeInvalid, "the application has no store for second factors")
 	}

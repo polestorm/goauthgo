@@ -248,3 +248,43 @@ func TestSecondFactorFlow(t *testing.T) {
 		t.Errorf("enroll without the CSRF token: %d", resp.StatusCode)
 	}
 }
+
+// Ponowne uwierzytelnienie i potwierdzenie przed podpisem: złe hasło to odmowa, dobre odnawia sesję (nowe
+// ciasteczko) albo daje potwierdzenie; pięć złych prób z rzędu kończy sesję.
+func TestReauthFlow(t *testing.T) {
+	b := newBrowser(t, nil)
+	token := func() string {
+		_, page := b.do("GET", "/account", nil)
+		m := tokenField.FindStringSubmatch(page)
+		if m == nil {
+			t.Fatalf("no CSRF token on the account page: %q", page)
+		}
+		return m[1]
+	}
+	form := func(pw string) url.Values { return url.Values{"csrf_token": {token()}, "password": {pw}} }
+	if resp, _ := b.do("POST", "/login", url.Values{"login": {demoLogin}, "password": {testPassword}}); resp.StatusCode != http.StatusSeeOther {
+		t.Fatalf("sign-in: %d", resp.StatusCode)
+	}
+	if resp, page := b.do("POST", "/sign", form("not the password at all")); resp.StatusCode != http.StatusConflict || !strings.Contains(page, "password is not right") {
+		t.Errorf("signing with a wrong password: %d", resp.StatusCode)
+	}
+	if resp, page := b.do("POST", "/sign", form(testPassword)); resp.StatusCode != http.StatusOK || !strings.Contains(page, "demo-account") || !strings.Contains(page, "confirmed with: password") {
+		t.Errorf("signing: %d %q", resp.StatusCode, page)
+	}
+	if resp, _ := b.do("POST", "/sign", url.Values{"password": {testPassword}}); resp.StatusCode != http.StatusForbidden {
+		t.Errorf("signing without the CSRF token: %d", resp.StatusCode)
+	}
+	before := b.cookies["__Host-session"]
+	if resp, _ := b.do("POST", "/account/reauth", form(testPassword)); resp.StatusCode != http.StatusSeeOther || b.cookies["__Host-session"] == before {
+		t.Errorf("re-authentication: %d, cookie replaced: %v", resp.StatusCode, b.cookies["__Host-session"] != before)
+	}
+	for i := 0; i < 4; i++ {
+		if resp, _ := b.do("POST", "/account/reauth", form("not the password at all")); resp.StatusCode != http.StatusConflict {
+			t.Fatalf("failure %d: %d", i+1, resp.StatusCode)
+		}
+	}
+	// piąta próba od razu jest opóźniona, więc sesja jeszcze trwa
+	if resp, page := b.do("POST", "/account/reauth", form("not the password at all")); resp.StatusCode != http.StatusConflict || !strings.Contains(page, "Wait a moment") {
+		t.Errorf("the fifth attempt at once: %d", resp.StatusCode)
+	}
+}

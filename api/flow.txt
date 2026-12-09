@@ -1,5 +1,11 @@
 package github.com/polestorm/goauthgo/flow
 
+const (
+	AllComponents Components = iota
+
+	OneComponent
+)
+
 const BackupCodes = 10
 
 const (
@@ -23,6 +29,18 @@ const (
 
 	CodeTOTPNotEnrolled Code = "totp-not-enrolled"
 
+	CodePasswordChange Code = "login-password-change-required"
+
+	CodeResetInvalid Code = "reset-invalid"
+
+	CodeLoginTaken Code = "login-taken"
+
+	CodeAccountNotFound Code = "account-not-found"
+
+	CodeNotAllowed Code = "account-not-allowed"
+
+	CodeReauthEnded Code = "reauth-session-ended"
+
 	CodeMethod Code = "flow-method"
 
 	CodeInvalid Code = "flow-invalid"
@@ -30,12 +48,22 @@ const (
 
 const DefaultFreshFor = 10 * time.Minute
 
+const DefaultReauthAttempts = 5
+
+const (
+	DefaultResetTTL = 30 * time.Minute
+
+	MaxResetTTL = 24 * time.Hour
+)
+
 const (
 	FactorPassword = "password"
 
 	FactorTOTP = "totp"
 
 	FactorBackup = "backup"
+
+	FactorReauth = "reauth"
 )
 
 const (
@@ -47,6 +75,8 @@ const (
 )
 
 type Code string
+
+type Components int
 
 type Config struct {
 	Accounts store.Accounts
@@ -75,6 +105,30 @@ type Config struct {
 	Open func(stored []byte) ([]byte, error)
 
 	FreshFor time.Duration
+
+	ReauthAttempts int
+
+	Events event.Sink
+
+	Policy *password.Policy
+
+	Resets store.Resets
+
+	SendReset func(ctx context.Context, m ResetMessage) error
+
+	ResetTTL time.Duration
+
+	NewID func() string
+}
+
+type Confirmation struct {
+	AccountID string
+
+	SessionID string
+
+	Method string
+
+	At time.Time
 }
 
 type Credentials struct {
@@ -107,6 +161,16 @@ type Flow struct {
 	// contains filtered or unexported fields
 }
 
+type ResetMessage struct {
+	AccountID string
+
+	Login string
+
+	Token string
+
+	ExpiresAt time.Time
+}
+
 type SecondFactor struct {
 	Enabled bool
 
@@ -117,15 +181,31 @@ type SecondFactor struct {
 
 func New(ctx context.Context, c Config) (*Flow, error)
 
+func SessionExpired(sink event.Sink, now func() time.Time) func(ctx context.Context, s *session.Session, limit string) error
+
 func (e *Error) Error() string
 
 func (e *Error) Unwrap() error
 
+func (f *Flow) ChangeLogin(ctx context.Context, s *session.Session, newLogin string) error
+
+func (f *Flow) ChangePassword(ctx context.Context, s *session.Session, current, next string) error
+
+func (f *Flow) ChangeRequiredPassword(ctx context.Context, w http.ResponseWriter, r *http.Request, c Credentials, next string) (*session.Session, error)
+
+func (f *Flow) ConfirmIdentity(ctx context.Context, s *session.Session, c Credentials, need Components) (Confirmation, error)
+
 func (f *Flow) ConfirmTOTP(ctx context.Context, w http.ResponseWriter, r *http.Request, s *session.Session, code string) ([]string, error)
+
+func (f *Flow) CreateAccount(ctx context.Context, actor, login string) (store.Account, error)
 
 func (f *Flow) DisableTOTP(ctx context.Context, s *session.Session) error
 
+func (f *Flow) EndOtherSessions(ctx context.Context, s *session.Session) (int, error)
+
 func (f *Flow) EnrollTOTP(ctx context.Context, s *session.Session) (*Enrollment, error)
+
+func (f *Flow) IssueReset(ctx context.Context, actor, accountID string) (ResetMessage, error)
 
 func (f *Flow) Login(ctx context.Context, w http.ResponseWriter, r *http.Request, c Credentials) (*session.Session, error)
 
@@ -133,6 +213,20 @@ func (f *Flow) Logout(ctx context.Context, w http.ResponseWriter, r *http.Reques
 
 func (f *Flow) NewBackupCodes(ctx context.Context, s *session.Session) ([]string, error)
 
-func (f *Flow) RemoveTOTP(ctx context.Context, accountID string) error
+func (f *Flow) ReassignLogin(ctx context.Context, actor, closedAccountID, toAccountID string) error
+
+func (f *Flow) Reauthenticate(ctx context.Context, w http.ResponseWriter, r *http.Request, c Credentials) (*session.Session, error)
+
+func (f *Flow) RemoveTOTP(ctx context.Context, actor, accountID string) error
+
+func (f *Flow) RequestReset(ctx context.Context, r *http.Request, login string) error
+
+func (f *Flow) RequirePasswordChange(ctx context.Context, actor, accountID string) error
+
+func (f *Flow) ResetPassword(ctx context.Context, r *http.Request, token, next, code string) error
 
 func (f *Flow) SecondFactorOf(ctx context.Context, accountID string) (SecondFactor, error)
+
+func (f *Flow) SetAccountState(ctx context.Context, actor, accountID string, state store.AccountState) error
+
+func (f *Flow) Unlock(ctx context.Context, actor, accountID, factor string) error

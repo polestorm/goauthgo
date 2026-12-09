@@ -26,6 +26,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/polestorm/goauthgo/event"
 	"github.com/polestorm/goauthgo/password"
 	"github.com/polestorm/goauthgo/session"
 	"github.com/polestorm/goauthgo/store"
@@ -60,6 +61,21 @@ const (
 	CodeTOTPEnabled Code = "totp-already-enabled"
 	// CodeTOTPNotEnrolled: the account has no generator waiting for confirmation, or none at all.
 	CodeTOTPNotEnrolled Code = "totp-not-enrolled"
+	// CodePasswordChange: the login, the password and the code are right, but the password must be changed
+	// before the account can sign in. Call ChangeRequiredPassword with the same credentials and a new password.
+	CodePasswordChange Code = "login-password-change-required"
+	// CodeResetInvalid: the reset token is not valid: it was never issued, was already used or has expired, or
+	// its account may not sign in.
+	CodeResetInvalid Code = "reset-invalid"
+	// CodeLoginTaken: another account has the login.
+	CodeLoginTaken Code = "login-taken"
+	// CodeAccountNotFound: there is no account with the given identifier.
+	CodeAccountNotFound Code = "account-not-found"
+	// CodeNotAllowed: the operation is not allowed in the present state of the account.
+	CodeNotAllowed Code = "account-not-allowed"
+	// CodeReauthEnded: a re-authentication failed once too often and the session was ended; the user must sign
+	// in again.
+	CodeReauthEnded Code = "reauth-session-ended"
 	// CodeMethod: the operation changes state and was called for a request with the method GET, HEAD or
 	// OPTIONS.
 	CodeMethod Code = "flow-method"
@@ -75,8 +91,8 @@ type Error struct {
 	Message string
 	// RetryAfter is how long to wait when Code is CodeWait.
 	RetryAfter time.Duration
-	// Factor names the factor that is delayed or locked when Code is CodeWait or CodeLocked: "password", "totp"
-	// or "backup".
+	// Factor names the factor that is delayed or locked when Code is CodeWait or CodeLocked: "password", "totp",
+	// "backup" or "reauth".
 	Factor string
 	// Err is the underlying error when Code is CodeUnavailable, otherwise nil.
 	Err error
@@ -104,6 +120,8 @@ const (
 	FactorTOTP = "totp"
 	// FactorBackup counts wrong backup codes of an account.
 	FactorBackup = "backup"
+	// FactorReauth counts failed re-authentications of a session.
+	FactorReauth = "reauth"
 )
 
 // The methods a session started by [Flow.Login] carries.
@@ -156,9 +174,29 @@ type Config struct {
 	// Give both or neither.
 	Seal func(secret []byte) ([]byte, error)
 	Open func(stored []byte) ([]byte, error)
-	// FreshFor is how recently the user must have authenticated to set up or remove the second factor or to
-	// get new backup codes. Zero means [DefaultFreshFor].
+	// FreshFor is how recently the user must have authenticated to set up or remove the second factor, to get
+	// new backup codes, to change the login or to end the other sessions. Zero means [DefaultFreshFor].
 	FreshFor time.Duration
+	// ReauthAttempts is how many failed re-authentications in a row a session survives; the failure that
+	// reaches the number ends the session. Zero means [DefaultReauthAttempts].
+	ReauthAttempts int
+
+	// Events receives every security event before the operation returns; an error from it fails the operation.
+	// Nil means the events are dropped, which is acceptable only in tests.
+	Events event.Sink
+	// Policy decides which new passwords are allowed. Nil means the default policy of the package password.
+	Policy *password.Policy
+	// Resets holds password reset tokens. Nil means the application has no password reset: the reset
+	// operations fail with CodeInvalid.
+	Resets store.Resets
+	// SendReset delivers a reset token to the owner of the account, usually by e-mail. RequestReset needs it.
+	// It should hand the message over quickly, for example to a queue, so that the time of the answer does not
+	// show whether the login has an account.
+	SendReset func(ctx context.Context, m ResetMessage) error
+	// ResetTTL is how long a reset token works. Zero means [DefaultResetTTL]; the maximum is [MaxResetTTL].
+	ResetTTL time.Duration
+	// NewID returns the identifier of a new account. Nil means 128 random bits in hexadecimal.
+	NewID func() string
 }
 
 // Flow runs the operations. It is safe for concurrent use.
@@ -179,6 +217,14 @@ type Flow struct {
 	seal    func([]byte) ([]byte, error)
 	open    func([]byte) ([]byte, error)
 	fresh   time.Duration
+	reauth  int
+
+	events    event.Sink
+	policy    *password.Policy
+	resets    store.Resets
+	sendReset func(context.Context, ResetMessage) error
+	resetTTL  time.Duration
+	newID     func() string
 }
 
 // New returns a Flow. It hashes one random password with the parameters of the Hasher, to have something to
@@ -206,6 +252,25 @@ func New(ctx context.Context, c Config) (*Flow, error) {
 	}
 	if f.fresh == 0 {
 		f.fresh = DefaultFreshFor
+	}
+	if f.reauth = c.ReauthAttempts; f.reauth == 0 {
+		f.reauth = DefaultReauthAttempts
+	}
+	if f.reauth < 0 {
+		return nil, fail(CodeInvalid, "the number of re-authentication attempts is negative")
+	}
+	f.events, f.policy, f.resets, f.sendReset, f.resetTTL, f.newID = c.Events, c.Policy, c.Resets, c.SendReset, c.ResetTTL, c.NewID
+	if f.policy == nil {
+		f.policy = &password.Policy{}
+	}
+	if f.resetTTL == 0 {
+		f.resetTTL = DefaultResetTTL
+	}
+	if f.resetTTL < 0 || f.resetTTL > MaxResetTTL {
+		return nil, fail(CodeInvalid, "the lifetime of reset tokens is outside its bounds")
+	}
+	if f.newID == nil {
+		f.newID = randomID
 	}
 	if f.address == nil {
 		f.address = remoteHost
@@ -254,89 +319,142 @@ type Credentials struct {
 	Code string
 }
 
+// emit przekazuje zdarzenie do haka aplikacji; błąd haka kończy operację błędem.
+func (f *Flow) emit(ctx context.Context, e event.Event) error {
+	if f.events == nil {
+		return nil
+	}
+	e.At = f.now()
+	if err := f.events(ctx, e); err != nil {
+		return unavailable(err)
+	}
+	return nil
+}
+
+// refused zgłasza nieudane logowanie i zwraca jego błąd (albo błąd haka zdarzeń).
+func (f *Flow) refused(ctx context.Context, accountID, address string, e *Error) error {
+	if err := f.emit(ctx, event.Event{Code: event.LoginFailed, AccountID: accountID, Address: address, Reason: string(e.Code)}); err != nil {
+		return err
+	}
+	return e
+}
+
+// authenticate sprawdza login, hasło i drugi składnik; zwraca konto i sposób uwierzytelnienia. Każda odmowa
+// jest zgłoszona zdarzeniem.
+func (f *Flow) authenticate(ctx context.Context, r *http.Request, c Credentials) (acc store.Account, method, address string, err error) {
+	login, pw := c.Login, c.Password
+	if f.normalize != nil {
+		login = f.normalize(login)
+	}
+	address = f.address(r)
+	if strings.IndexByte(address, 0) >= 0 {
+		address = ""
+	}
+	if login == "" || strings.IndexByte(login, 0) >= 0 {
+		return acc, "", address, f.refused(ctx, "", address, failed())
+	}
+	if err := f.limiter.Begin(ctx, FactorPassword, login, address); err != nil {
+		return acc, "", address, f.refused(ctx, "", address, throttled(err, FactorPassword))
+	}
+
+	// od tej chwili próba jest policzona; każda droga kończy się porażką albo wyzerowaniem licznika
+	hash, known := f.decoy, ""
+	acc, err = f.accounts.AccountByLogin(ctx, login)
+	switch {
+	case err == nil:
+		known = acc.ID
+		if acc.State == store.StateActive && acc.PasswordHash != "" {
+			hash = acc.PasswordHash
+		}
+	case isNotFound(err):
+	default:
+		return acc, "", address, unavailable(err)
+	}
+	usable := hash != f.decoy
+	err = f.hasher.Verify(ctx, pw, hash)
+	var pe *password.Error
+	if errors.As(err, &pe) && pe.Code == password.CodeBusy {
+		return acc, "", address, f.refused(ctx, known, address, fail(CodeBusy, "too many passwords are being checked at the same time"))
+	}
+	if err != nil || !usable {
+		// zły hasz w magazynie (hash-…) też kończy się zwykłą odmową: nie zdradzamy stanu konta
+		if err := f.limiter.Fail(ctx, address); err != nil {
+			return acc, "", address, unavailable(err)
+		}
+		return acc, "", address, f.refused(ctx, known, address, failed())
+	}
+	if err := f.limiter.Succeed(ctx, FactorPassword, login); err != nil {
+		return acc, "", address, unavailable(err)
+	}
+	method = MethodPassword
+	if f.factors != nil {
+		gen, err := f.factors.TOTP(ctx, acc.ID)
+		if err != nil && !isNotFound(err) {
+			return acc, "", address, unavailable(err)
+		}
+		if err == nil && gen.Confirmed {
+			if method, err = f.secondFactor(ctx, gen, c.Code, address); err != nil {
+				var fe *Error
+				if errors.As(err, &fe) && fe.Code != CodeUnavailable {
+					return acc, "", address, f.refused(ctx, acc.ID, address, fe)
+				}
+				return acc, "", address, err
+			}
+			if method == MethodPasswordBackup {
+				if err := f.emit(ctx, event.Event{Code: event.BackupCodeUsed, AccountID: acc.ID, Address: address, Notify: true, NotifyLogins: []string{acc.Login}}); err != nil {
+					return acc, "", address, err
+				}
+			}
+		}
+	}
+	return acc, method, address, nil
+}
+
+// start zaczyna sesję po udanym uwierzytelnieniu i zgłasza logowanie; gdy hak zdarzeń zawiedzie, sesja jest
+// wycofana.
+func (f *Flow) start(ctx context.Context, w http.ResponseWriter, r *http.Request, acc store.Account, method, address string) (*session.Session, error) {
+	s, err := f.sessions.Start(ctx, w, r, session.Start{AccountID: acc.ID, Method: method, Address: address})
+	if err != nil {
+		return nil, unavailable(err)
+	}
+	if err := f.emit(ctx, event.Event{Code: event.LoginSucceeded, AccountID: acc.ID, SessionID: s.ID, Address: address, Method: method}); err != nil {
+		f.sessions.Discard(ctx, w, s)
+		return nil, err
+	}
+	return s, nil
+}
+
 // Login signs a user in and sets the session cookie on w. It returns the new session, or an [*Error]:
 // [CodeFailed] when the login or the password is not right or the account may not sign in; [CodeSecondFactor]
 // when the password is right but the account needs a code and none was given; [CodeCodeFailed] when the code is
-// not right; [CodeWait] or [CodeLocked] when there were too many failed attempts; [CodeBusy];
-// [CodeUnavailable]. On any error no session is started and no cookie is set. Show the same message for
-// CodeFailed whatever the login was.
+// not right; [CodePasswordChange] when everything is right but the password must be changed first; [CodeWait]
+// or [CodeLocked] when there were too many failed attempts; [CodeBusy]; [CodeUnavailable]. On any error no
+// session is started and no cookie is set. Show the same message for CodeFailed whatever the login was.
 //
 // An account with a confirmed one-time password generator gets a session only after both the password and a
 // code were checked in the same call. A one-time code is accepted once; a backup code works once and replaces
 // the one-time code.
 //
 // After a successful sign-in a hash that was made with other parameters than the current ones is replaced; a
-// failure to store the new hash does not fail the sign-in.
+// failure to store the new hash does not fail the sign-in. Every outcome is reported as an event.
 func (f *Flow) Login(ctx context.Context, w http.ResponseWriter, r *http.Request, c Credentials) (*session.Session, error) {
-	login, pw := c.Login, c.Password
 	if safeMethod(r) {
 		return nil, fail(CodeMethod, "signing in must not be done with a GET, HEAD or OPTIONS request")
 	}
-	if f.normalize != nil {
-		login = f.normalize(login)
-	}
-	if login == "" || strings.IndexByte(login, 0) >= 0 {
-		return nil, failed()
-	}
-	address := f.address(r)
-	if strings.IndexByte(address, 0) >= 0 {
-		address = ""
-	}
-	if err := f.limiter.Begin(ctx, FactorPassword, login, address); err != nil {
-		return nil, throttled(err, FactorPassword)
-	}
-
-	// od tej chwili próba jest policzona; każda droga kończy się porażką albo wyzerowaniem licznika
-	hash, id := f.decoy, ""
-	acc, err := f.accounts.AccountByLogin(ctx, login)
-	var se *store.Error
-	switch {
-	case err == nil:
-		if acc.State == store.StateActive && acc.PasswordHash != "" {
-			hash, id = acc.PasswordHash, acc.ID
-		}
-	case errors.As(err, &se) && se.Code == store.CodeNotFound:
-	default:
-		return nil, unavailable(err)
-	}
-	err = f.hasher.Verify(ctx, pw, hash)
-	var pe *password.Error
-	if errors.As(err, &pe) && pe.Code == password.CodeBusy {
-		return nil, fail(CodeBusy, "too many passwords are being checked at the same time")
-	}
-	if err != nil || id == "" {
-		// zły hasz w magazynie (hash-…) też kończy się zwykłą odmową: nie zdradzamy stanu konta
-		if err := f.limiter.Fail(ctx, address); err != nil {
-			return nil, unavailable(err)
-		}
-		return nil, failed()
-	}
-	if err := f.limiter.Succeed(ctx, FactorPassword, login); err != nil {
-		return nil, unavailable(err)
-	}
-	method := MethodPassword
-	if f.factors != nil {
-		gen, err := f.factors.TOTP(ctx, id)
-		if err != nil && !isNotFound(err) {
-			return nil, unavailable(err)
-		}
-		if err == nil && gen.Confirmed {
-			if method, err = f.secondFactor(ctx, gen, c.Code, address); err != nil {
-				return nil, err
-			}
-		}
-	}
-	if f.hasher.NeedsRehash(hash) {
-		if fresh, err := f.hasher.Hash(ctx, pw); err == nil {
-			// nieudany zapis nie unieważnia logowania; następne logowanie spróbuje ponownie
-			f.accounts.SetPassword(ctx, id, fresh, acc.MustChangePassword, acc.PasswordChangedAt)
-		}
-	}
-	s, err := f.sessions.Start(ctx, w, r, session.Start{AccountID: id, Method: method, Address: address})
+	acc, method, address, err := f.authenticate(ctx, r, c)
 	if err != nil {
-		return nil, unavailable(err)
+		return nil, err
 	}
-	return s, nil
+	if acc.MustChangePassword {
+		return nil, f.refused(ctx, acc.ID, address, fail(CodePasswordChange, "the password must be changed before signing in"))
+	}
+	if f.hasher.NeedsRehash(acc.PasswordHash) {
+		if fresh, err := f.hasher.Hash(ctx, c.Password); err == nil {
+			// nieudany zapis nie unieważnia logowania; następne logowanie spróbuje ponownie
+			f.accounts.SetPassword(ctx, acc.ID, fresh, acc.MustChangePassword, acc.PasswordChangedAt)
+		}
+	}
+	return f.start(ctx, w, r, acc, method, address)
 }
 
 // throttled zamienia odmowę ogranicznika na błąd operacji.
@@ -364,8 +482,12 @@ func (f *Flow) Logout(ctx context.Context, w http.ResponseWriter, r *http.Reques
 	if safeMethod(r) {
 		return fail(CodeMethod, "signing out must not be done with a GET, HEAD or OPTIONS request")
 	}
+	s, _ := f.sessions.Load(ctx, r)
 	if err := f.sessions.End(ctx, w, r); err != nil {
 		return unavailable(err)
+	}
+	if s != nil {
+		return f.emit(ctx, event.Event{Code: event.Logout, AccountID: s.AccountID, SessionID: s.ID, Address: f.address(r)})
 	}
 	return nil
 }

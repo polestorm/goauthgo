@@ -47,6 +47,13 @@ CREATE TABLE goauthgo_backup_codes (
 	code_hash  bytea NOT NULL CHECK (octet_length(code_hash) = 32),
 	PRIMARY KEY (account_id, code_hash)
 );`,
+	// 4: tokeny resetu hasła (etap 7)
+	`CREATE TABLE goauthgo_reset_tokens (
+	token_hash bytea PRIMARY KEY CHECK (octet_length(token_hash) = 32),
+	account_id text NOT NULL REFERENCES goauthgo_accounts (id),
+	expires_at timestamptz NOT NULL
+);
+CREATE INDEX goauthgo_reset_tokens_account ON goauthgo_reset_tokens (account_id);`,
 }
 
 // Schema returns the SQL statements that create the tables, one string for each version of the schema, in

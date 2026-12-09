@@ -235,10 +235,37 @@ type Factors interface {
 	CountBackupCodes(ctx context.Context, accountID string) (int, error)
 }
 
+// ResetToken is the record of one password reset token.
+type ResetToken struct {
+	// Hash is the SHA-256 hash of the token. The token itself never reaches a store.
+	Hash TokenHash
+	// AccountID is the account whose password the token may set.
+	AccountID string
+	// ExpiresAt is when the token stops working.
+	ExpiresAt time.Time
+}
+
+// Resets stores password reset tokens.
+type Resets interface {
+	// PutResetToken stores a new token. It fails with CodeConflict when the hash exists, with CodeNotFound when
+	// the account does not and with CodeInvalid when the account ID is empty.
+	PutResetToken(ctx context.Context, t ResetToken) error
+	// ResetToken returns the token with the given hash without using it, or CodeNotFound.
+	ResetToken(ctx context.Context, h TokenHash) (ResetToken, error)
+	// TakeResetToken removes the token and returns it. It fails with CodeNotFound when the token does not exist
+	// (it was never issued or was already used): of concurrent calls exactly one succeeds.
+	TakeResetToken(ctx context.Context, h TokenHash) (ResetToken, error)
+	// DeleteAccountResetTokens removes all tokens of the account and returns how many there were.
+	DeleteAccountResetTokens(ctx context.Context, accountID string) (int, error)
+	// DeleteResetTokensBefore removes the tokens that expired before t and returns how many it removed.
+	DeleteResetTokensBefore(ctx context.Context, t time.Time) (int, error)
+}
+
 // Store is everything the library stores.
 type Store interface {
 	Accounts
 	Sessions
 	Attempts
 	Factors
+	Resets
 }

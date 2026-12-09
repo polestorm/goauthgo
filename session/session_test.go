@@ -404,7 +404,7 @@ func TestEnd(t *testing.T) {
 }
 
 // Zakończenie pozostałych sesji konta, wszystkich sesji konta i wszystkich sesji (ASVS V7.4.3, V7.4.5).
-// REQ: SES-008
+// REQ: SES-008 SES-011
 func TestEndMany(t *testing.T) {
 	f := setup(t, Config{})
 	a1, a2, a3, b1 := f.start("account-1"), f.start("account-1"), f.start("account-1"), f.start("account-2")
@@ -666,5 +666,65 @@ func TestCSRFToken(t *testing.T) {
 	}
 	if strings.Contains(w.Header().Get("Set-Cookie"), renewed.CSRFToken) {
 		t.Error("the cookie holds the CSRF token")
+	}
+}
+
+// Żądanie z sesją po limicie czasu jest zgłaszane funkcji aplikacji, zanim sesja zniknie; gdy funkcja zawodzi,
+// sesja zostaje do następnego żądania, ale dostępu nie daje.
+// REQ: SES-012
+func TestExpiredHook(t *testing.T) {
+	type report struct {
+		account, id, limit string
+	}
+	var got []report
+	var down bool
+	f := setup(t, Config{Expired: func(_ context.Context, s *Session, limit string) error {
+		if down {
+			return errors.New("the audit trail is not available")
+		}
+		if s.CSRFToken != "" {
+			t.Error("the report carries the CSRF token")
+		}
+		got = append(got, report{s.AccountID, s.ID, limit})
+		return nil
+	}})
+	c := f.start("account-1")
+	s, _ := f.load(c)
+	f.clock.advance(DefaultIdleTimeout)
+	down = true
+	if _, code := f.load(c); code != CodeStore {
+		t.Fatalf("with the hook failing: %s", code)
+	}
+	down = false
+	if _, code := f.load(c); code != CodeExpired {
+		t.Fatalf("after the idle limit: %s", code)
+	}
+	if _, code := f.load(c); code != CodeNone {
+		t.Fatalf("the expired session a second time: %s", code)
+	}
+	c2 := f.start("account-2")
+	for i := 0; i < 25; i++ { // aktywność co 29 minut aż do limitu bezwzględnego
+		f.clock.advance(29 * time.Minute)
+		f.load(c2)
+	}
+	if len(got) != 2 || got[0] != (report{"account-1", s.ID, "idle"}) || got[1].account != "account-2" || got[1].limit != "absolute" {
+		t.Errorf("reports: %+v", got)
+	}
+}
+
+// Revoke kończy sesję bez odpowiedzi HTTP; sesja wędruje w kontekście żądania.
+// REQ: SES-006
+func TestRevokeAndContext(t *testing.T) {
+	f := setup(t, Config{})
+	c := f.start("account-1")
+	s, _ := f.load(c)
+	if FromContext(ctx) != nil || FromContext(NewContext(ctx, s)) != s {
+		t.Error("the session does not travel in the context")
+	}
+	if err := f.m.Revoke(ctx, s); err != nil {
+		t.Fatal(err)
+	}
+	if _, code := f.load(c); code != CodeNone {
+		t.Errorf("a revoked session: %s", code)
 	}
 }

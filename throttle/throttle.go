@@ -175,9 +175,9 @@ func New(c Config) (*Limiter, error) {
 	return &Limiter{store: c.Store, account: c.Account, address: c.Address, now: c.Now}, nil
 }
 
-// key liczy klucz licznika: SHA-256 z rodzaju i nazw oddzielonych bajtem zerowym (nazwy nie mogą go zawierać,
+// keyOf liczy klucz licznika: SHA-256 z rodzaju i nazw oddzielonych bajtem zerowym (nazwy nie mogą go zawierać,
 // więc różne pary nie dają tego samego wejścia).
-func key(kind string, parts ...string) store.AttemptKey {
+func keyOf(kind string, parts ...string) store.AttemptKey {
 	h := sha256.New()
 	h.Write([]byte("goauthgo attempts v1\x00" + kind))
 	for _, p := range parts {
@@ -241,7 +241,7 @@ func (l *Limiter) Begin(ctx context.Context, factor, subject, address string) er
 	}
 	now := l.now()
 	if address != "" {
-		_, c, err := l.current(ctx, key("address", address), l.address, now)
+		_, c, err := l.current(ctx, keyOf("address", address), l.address, now)
 		if err != nil {
 			return err
 		}
@@ -249,7 +249,7 @@ func (l *Limiter) Begin(ctx context.Context, factor, subject, address string) er
 			return r
 		}
 	}
-	k := key("account", factor, subject)
+	k := keyOf("account", factor, subject)
 	for range casRounds {
 		stored, c, err := l.current(ctx, k, l.account, now)
 		if err != nil {
@@ -284,7 +284,7 @@ func (l *Limiter) Fail(ctx context.Context, address string) error {
 		return nil
 	}
 	now := l.now()
-	k := key("address", address)
+	k := keyOf("address", address)
 	for range casRounds {
 		stored, c, err := l.current(ctx, k, l.address, now)
 		if err != nil {
@@ -301,13 +301,43 @@ func (l *Limiter) Fail(ctx context.Context, address string) error {
 	return nil // licznik adresu rośnie i tak, zmieniany przez inne żądania z tego samego adresu
 }
 
+// Count counts one occurrence of something that should not happen often, such as a request for a password
+// reset for one login, and says whether it may proceed. It uses the address policy: after the free occurrences
+// each further one must wait, nothing is ever locked, and the counter is forgotten after a quiet period. name
+// says what is counted and key for whom. It returns nil, or an [*Error] with [CodeWait]; a refused occurrence is
+// not counted.
+func (l *Limiter) Count(ctx context.Context, name, key string) error {
+	if name == "" || key == "" || hasZero(name) || hasZero(key) {
+		return &Error{Code: CodeInvalid, Message: "a counter needs a name and a key"}
+	}
+	now := l.now()
+	k := keyOf("count", name, key)
+	for range casRounds {
+		stored, c, err := l.current(ctx, k, l.address, now)
+		if err != nil {
+			return err
+		}
+		if r := refusal(c, l.address, now); r != nil {
+			return r
+		}
+		err = l.store.SetAttemptCount(ctx, k, stored, store.AttemptCount{Failures: c.Failures + 1, LastAt: now})
+		if err == nil {
+			return nil
+		}
+		if !isConflict(err) {
+			return storeFailure(err)
+		}
+	}
+	return &Error{Code: CodeWait, Message: "too many attempts at the same time; try again", RetryAfter: time.Second}
+}
+
 // Reset clears the counter of the factor of the subject and so lifts its delay and its lock. Call it when an
 // administrator unlocks the factor or when the factor is replaced, for example after a password reset.
 func (l *Limiter) Reset(ctx context.Context, factor, subject string) error {
 	if factor == "" || subject == "" || hasZero(factor) || hasZero(subject) {
 		return &Error{Code: CodeInvalid, Message: "an attempt needs a factor and a subject"}
 	}
-	if err := l.store.ResetAttempts(ctx, key("account", factor, subject)); err != nil {
+	if err := l.store.ResetAttempts(ctx, keyOf("account", factor, subject)); err != nil {
 		return storeFailure(err)
 	}
 	return nil
@@ -326,7 +356,7 @@ type Status struct {
 // Status returns the state of the counter of the factor of the subject without changing it.
 func (l *Limiter) Status(ctx context.Context, factor, subject string) (Status, error) {
 	now := l.now()
-	_, c, err := l.current(ctx, key("account", factor, subject), l.account, now)
+	_, c, err := l.current(ctx, keyOf("account", factor, subject), l.account, now)
 	if err != nil {
 		return Status{}, err
 	}

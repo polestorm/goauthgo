@@ -1,14 +1,14 @@
 # Wymagania: odzyskiwanie
 
-Status: szkic
+Status: przyjęte
 
-Szkic z etapu 0 (2026-11-30); przegląd z NIST SP 800-63B-4 pkt 4.2 i ASVS V6.4 na początku etapu 7.
+Przyjęte w etapie 7 (2026-12-07) po przeglądzie z ASVS 5.0.0 V6.4 i ADR 0015 QMS.Studio.
 
 | Id | Wymaganie |
 |---|---|
-| RST-001 | Token resetu ma 256 losowych bitów z `crypto/rand`, jest związany z jednym kontem i jedną prośbą, działa jeden raz i wygasa (domyślnie po 30 min, najwyżej po 24 h); magazyn dostaje wyłącznie jego skrót. |
-| RST-002 | Token jest przekazywany wywołującemu do wysyłki przez jego interfejs poczty; biblioteka sama niczego nie wysyła. |
-| RST-003 | Reset hasła nie omija drugiego składnika: konto z włączonym TOTP musi przy resecie podać kod TOTP albo kod zapasowy. |
-| RST-004 | Udany reset kończy wszystkie sesje konta, unieważnia pozostałe tokeny resetu i emituje zdarzenie oznaczone do powiadomienia właściciela konta. |
-| RST-005 | Reset przez administratora: administrator uruchamia reset, ale nie wybiera i nie poznaje trwałego hasła. Hasło tymczasowe jest losowe, działa jeden raz, wygasa i przy pierwszym logowaniu wymusza zmianę. |
-| RST-006 | Prośby o reset i próby użycia tokenu podlegają ograniczaniu prób. |
+| RST-001 | Token resetu ma 256 losowych bitów z `crypto/rand`, jest związany z jednym kontem, działa jeden raz (także przy równoczesnych żądaniach) i wygasa (domyślnie po 30 min, najwyżej po 24 h); magazyn dostaje wyłącznie jego skrót. Odrzucone hasło albo kod nie zużywają tokenu. |
+| RST-002 | Token jest przekazywany funkcji aplikacji do wysyłki; biblioteka sama niczego nie wysyła. Odpowiedź na prośbę o reset jest taka sama dla loginu z kontem aktywnym, nieaktywnym i bez konta; wiadomość dostaje tylko konto aktywne. |
+| RST-003 | Reset hasła nie omija drugiego składnika: konto z potwierdzonym generatorem musi przy resecie podać kod jednorazowy albo zapasowy. |
+| RST-004 | Udany reset kończy wszystkie sesje konta, usuwa pozostałe tokeny resetu, zdejmuje blokadę hasła i zgłasza zdarzenie z powiadomieniem właściciela. |
+| RST-005 | Reset przez administratora (także pierwsze hasło nowego konta): administrator wydaje jednorazowy, wygasający token do przekazania właścicielowi; nie wybiera i nie poznaje hasła. Zastępuje to hasło tymczasowe ze szkicu: właściciel ustawia własne hasło tokenem, więc nie ma hasła znanego dwóm osobom. Zdarzenie podaje, kto wydał token. |
+| RST-006 | Prośby o reset są ograniczane na login i na adres klienta, użycia tokenu na adres: po darmowych próbach rośnie czekanie, nic nie jest blokowane, licznik wygasa. Limit dla loginu działa tak samo dla loginu bez konta. |

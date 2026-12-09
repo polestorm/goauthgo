@@ -382,7 +382,7 @@ func TestCodeThrottling(t *testing.T) {
 		t.Errorf("a backup code while the one-time code is locked: %v", err)
 	}
 	// administrator usuwa składnik: liczniki znikają razem z nim
-	if err := x.f.RemoveTOTP(ctx, "account-1"); err != nil {
+	if err := x.f.RemoveTOTP(ctx, "admin-1", "account-1"); err != nil {
 		t.Fatal(err)
 	}
 	if st, _ := x.limiter.Status(ctx, FactorTOTP, "account-1"); st.Failures != 0 || st.Locked {
@@ -426,13 +426,13 @@ func TestDisable(t *testing.T) {
 		t.Errorf("a backup code from before the generator was replaced: %v", err)
 	}
 	// administrator: bez sesji użytkownika
-	if err := x.f.RemoveTOTP(ctx, "account-1"); err != nil {
+	if err := x.f.RemoveTOTP(ctx, "admin-1", "account-1"); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := x.signIn(""); err != nil {
 		t.Errorf("sign-in after the administrator removed the generator: %v", err)
 	}
-	if err := x.f.RemoveTOTP(ctx, "account-without-generator"); err != nil {
+	if err := x.f.RemoveTOTP(ctx, "admin-1", "account-without-generator"); err != nil {
 		t.Errorf("RemoveTOTP of an account without a generator: %v", err)
 	}
 }
@@ -503,7 +503,7 @@ func TestSealedSecret(t *testing.T) {
 	if _, err := z.f.EnrollTOTP(ctx, s); codeOf(err) != CodeInvalid {
 		t.Errorf("EnrollTOTP without a factor store: %v", err)
 	}
-	if err := z.f.RemoveTOTP(ctx, "account-1"); codeOf(err) != CodeInvalid {
+	if err := z.f.RemoveTOTP(ctx, "admin-1", "account-1"); codeOf(err) != CodeInvalid {
 		t.Errorf("RemoveTOTP without a factor store: %v", err)
 	}
 	if sf, err := z.f.SecondFactorOf(ctx, "account-1"); err != nil || sf.Enabled {

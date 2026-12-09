@@ -349,8 +349,13 @@ func importJournal(src, journal, host string) error {
 		}
 		secs, _ := strconv.ParseInt(cols[4], 10, 64)
 		execs, _ := strconv.ParseInt(cols[5], 10, 64)
+		// dziennik stacji z fuzzboard/mkjob.sh ma w kolumnie 7 liczbę procesów, a wynik w kolumnie 8
+		outcome := cols[6]
+		if _, err := strconv.Atoi(outcome); err == nil && len(cols) >= 8 {
+			outcome = cols[7]
+		}
 		r := result{fuzzer: fuzzer{pkg: path.Clean(cols[2]), name: cols[3]}, start: start, elapsed: time.Duration(secs) * time.Second,
-			execs: execs, commit: cols[1], ok: cols[6] == "ok"}
+			execs: execs, commit: cols[1], ok: outcome == "ok"}
 		if c, dirty := strings.CutSuffix(r.commit, dirtySuffix); dirty {
 			r.commit, r.modified = c, true
 		}
@@ -358,7 +363,7 @@ func importJournal(src, journal, host string) error {
 			r.pkg = "./" + r.pkg
 		}
 		if !r.ok {
-			r.detail = cols[6]
+			r.detail = outcome
 		}
 		r.host = host
 		rs = append(rs, r)
