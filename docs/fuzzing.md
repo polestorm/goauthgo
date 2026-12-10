@@ -17,8 +17,10 @@ sprawdzający (60 s, `-parallel 2`, bez znalezisk). Kampania wszystkich czterech
 (etapy 7 i 8) biegła 2026-12-09 i 10 na M5 Pro, każdy 3 procesy przez 8 h (24 h rdzenia), z instrumentacją
 pokrycia. `FuzzParsePHC`, `FuzzParseCookie` i `FuzzParseForm` skończyły bez znalezisk. `FuzzParseOTPAuth` po
 niecałych 6 minutach znalazł naruszenie niezmiennika (tabela „Znaleziska”); poprawka z 2026-12-10 przeszła lokalny
-przebieg sprawdzający (100 s, `-parallel 2`), a pełna kampania tego fuzzera na commicie `878de5a` (6 procesów przez 4 h, 24 h rdzenia) biegnie na M5 Pro od
-2026-12-10 11:33; jej wiersz dopiszemy po zakończeniu.
+przebieg sprawdzający (100 s, `-parallel 2`), a pełna kampania tego fuzzera na commicie `878de5a` (6 procesów
+przez 4 h, 24 h rdzenia) biegła na M5 Pro 2026-12-10 od 11:33 do 15:33 i skończyła się bez znalezisk (4,1 mld
+wykonań, `gathering baseline coverage` w dzienniku, nowych wejść powodujących błąd nie ma). Pakiet `totp` nie
+zmienił się od `878de5a`; pozostałe trzy fuzzery mają wynik „ok” na `e42c6af`.
 
 ## Gdzie wolno uruchamiać
 
@@ -97,3 +99,4 @@ Ta tabela musi być ostatnia w pliku: `tools/fuzz` dopisuje wiersze na jego koń
 | 2026-12-09 20:05 | `e42c6af` | Mac mini M5 Pro (darwin/arm64), 3 procesy, 24 h rdzenia | `FuzzParsePHC` (./password) | 8h0m1s | 4054429882 | ok |
 | 2026-12-09 20:05 | `e42c6af` | Mac mini M5 Pro (darwin/arm64), 3 procesy, 24 h rdzenia | `FuzzParseCookie` (./session) | 8h0m1s | 2447670067 | ok |
 | 2026-12-09 20:05 | `e42c6af` | Mac mini M5 Pro (darwin/arm64), 3 procesy, 24 h rdzenia | `FuzzParseForm` (./csrf) | 8h0m1s | 2485946094 | ok |
+| 2026-12-10 11:33 | `878de5a` | Mac mini M5 Pro (darwin/arm64), 6 procesów, 24 h rdzenia | `FuzzParseOTPAuth` (./totp) | 4h0m1s | 4129677593 | ok |

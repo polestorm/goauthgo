@@ -1,6 +1,6 @@
 # Plan
 
-Szacunki z 2026-11-30, w godzinach pracy z asystentem; do potwierdzenia razem z ADR 0001.
+Szacunki z 2026-11-30, w godzinach pracy z asystentem; ADR 0001 potwierdzony przez właściciela 2026-12-10.
 
 | Etap | Zakres | Szacunek | Stan |
 |---|---|---|---|
@@ -13,7 +13,7 @@ Szacunki z 2026-11-30, w godzinach pracy z asystentem; do potwierdzenia razem z 
 | 6 | TOTP i kody zapasowe | 4–6 h | zrobiony 2026-12-07 |
 | 7 | reset hasła, operacje administratora, ponowne przypisanie adresu, zdarzenia | 4–6 h | zrobiony 2026-12-07 |
 | 8 | ponowne uwierzytelnienie i adapter `gosigngo` | 2–3 h | zrobiony 2026-12-08 |
-| 9 | utwardzanie i odbiór: katalog ataków, ZAP, fuzzing, kalibracja Argon2id, pakiet dowodów | 5–8 h | zrobiony 2026-12-10 po stronie biblioteki; zostaje odbiór w QMS (K8, u odbiorcy), wiersz kampanii `FuzzParseOTPAuth` i wydanie |
+| 9 | utwardzanie i odbiór: katalog ataków, ZAP, fuzzing, kalibracja Argon2id, pakiet dowodów | 5–8 h | zrobiony 2026-12-10 po stronie biblioteki; zostaje odbiór w QMS (K8, u odbiorcy) i wydanie |
 | | **razem** | **42–64 h** | |
 
 ## Etap 9: co powstało (stan 2026-12-10)
@@ -41,7 +41,8 @@ Szacunki z 2026-11-30, w godzinach pracy z asystentem; do potwierdzenia razem z 
   fałszerstwo z innej witryny, reset hasła, drugi składnik, listę sesji i wylogowanie.
 - Czego nie ma: historii i wygasania haseł (wycofane z wersji 1, ADR 0008), aktywnego skanu formularzy z hasłem wewnątrz
   sesji (ADR 0009), skanu ZAP w CI (trwa 5 minut i pobiera 340 MB; biegnie lokalnie), odbioru w QMS (K8, po
-  stronie odbiorcy), pełnej kampanii `FuzzParseOTPAuth` po poprawce (biegnie na M5 Pro na commicie `878de5a`).
+  stronie odbiorcy). Pełna kampania `FuzzParseOTPAuth` po poprawce skończyła się 2026-12-10 bez znalezisk
+  (`docs/fuzzing.md`).
 
 ## Etap 8: co powstało (2026-12-08)
 

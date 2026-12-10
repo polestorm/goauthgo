@@ -74,3 +74,5 @@ Każdy wpis: wersja, data, klasa wpływu (format danych / zachowanie / dokumenta
 - 2026-12-10: etap 9, część druga. ADR 0008 (historia i wygasanie haseł wycofane z wersji 1; szkic `PWD-014` usunięty, ADR 0001 pkt 2 poprawiony)
   i ADR 0009 (`tools/zap`, `tools/e2e`). `cmd/demo` wysyła po HTTPS nagłówek `Strict-Transport-Security`
   (znalezisko skanu ZAP). Klasa: dokumentacja i narzędzia; kod biblioteki bez zmian.
+- 2026-12-10: ADR 0001 potwierdzony przez właściciela; wiersz kampanii `FuzzParseOTPAuth` na `878de5a` (24 h rdzenia,
+  bez znalezisk) w `docs/fuzzing.md`. Klasa: dokumentacja.

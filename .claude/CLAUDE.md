@@ -14,8 +14,8 @@ kontami, zmianą i resetem hasła oraz ponownym uwierzytelnieniem, osobny moduł
 `tools/bench`, `tools/evidence`, lista i limit sesji, polityka wymaganego drugiego składnika, mapa norm przyjęta,
 91 z 91 wymagań przyjętych, skan ZAP bez ostrzeżeń wysokich i średnich, test w Chrome `tools/e2e`); kampania trzech fuzzerów na commicie `0e2f8ad`
 skończyła się na M6 bez znalezisk (`docs/fuzzing.md`); kampania na `e42c6af` (M5 Pro, 2026-12-09) dała trzy fuzzery bez znalezisk i jedno znalezisko
-`FuzzParseOTPAuth`, poprawione 2026-12-10; ten fuzzer czeka na pełną kampanię po poprawce.**
-ADR 0001 jest propozycją do potwierdzenia przez właściciela; ADR 0003 (2026-12-01) rozstrzyga pytania 7–9, ADR 0004 pytania 5 i 12,
+`FuzzParseOTPAuth`, poprawione 2026-12-10; pełna kampania tego fuzzera na `878de5a` (M5 Pro, 2026-12-10, 24 h rdzenia) skończyła się bez znalezisk.**
+ADR 0001 potwierdzony przez właściciela 2026-12-10; ADR 0003 (2026-12-01) rozstrzyga pytania 7–9, ADR 0004 pytania 5 i 12,
 ADR 0005 pytanie 2, ADR 0006 pytanie 11, ADR 0007 pytanie 13; ADR 0008 pytania 6 i 14 (bez wygasania i bez historii haseł), ADR 0009 pytania 15 i 16 (`tools/zap`, `tools/e2e`); otwarte zostaje pytanie 10 (pieprz). Zacznij od
 `README.md`, potem `docs/adr/0001-scope-and-acceptance.md`, `docs/design.md`, `docs/roadmap.md`,
 `docs/provenance.md` i `docs/adr/open-questions.md`.
@@ -55,8 +55,7 @@ ADR 0005 pytanie 2, ADR 0006 pytanie 11, ADR 0007 pytanie 13; ADR 0008 pytania 6
 
 ## Jak pracujemy
 
-- etapy z `docs/roadmap.md`; **następny krok: zamknąć etap 9** (wiersz kampanii `FuzzParseOTPAuth` na `878de5a`
-  w `docs/fuzzing.md`, potwierdzenie ADR 0001, odbiór w QMS, pakiet dowodów na commicie wydania i wydanie); nowe operacje trafiają
+- etapy z `docs/roadmap.md`; **następny krok: zamknąć etap 9** (pytanie 10, odbiór w QMS, pakiet dowodów na commicie wydania i wydanie); nowe operacje trafiają
   do `flow`, dane do `store` (ADR 0005), każda operacja zgłasza zdarzenie (`docs/events.md`); htmx 4 dziedziczy atrybuty tylko z dopiskiem `:inherited` (znalezisko etapu 4);
   każdy etap, który dodaje dane do magazynu, dodaje interfejs w `store`, przypadki w `storetest`, implementację
   w `memstore` i `sqlstore` oraz migrację (ADR 0005);

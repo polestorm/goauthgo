@@ -1,6 +1,6 @@
 # ADR 0001: zakres i kryteria gotowości
 
-Stan: **propozycja z 2026-11-30, do potwierdzenia przez właściciela.**
+Stan: **przyjęte przez właściciela 2026-12-10** (propozycja z 2026-11-30; zmiany po niej zapisują ADR 0003–0009).
 
 ## Kontekst
 

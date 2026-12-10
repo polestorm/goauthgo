@@ -13,7 +13,8 @@ with an optional second factor, account management, password change, password re
 before a signature, reporting every outcome as a security event. The hardening stage has its
 [attack catalogue](docs/attacks.md), its measurements, a scan of the demo application with OWASP ZAP, a browser
 test and the evidence tool.** Do not use it in production yet: nothing is released, the first consuming
-application has not accepted it, and one parser is still in its fuzzing campaign after its last fix.
+application has not accepted it. Each of the four parsers has passed 24 core-hours of fuzzing since its last
+change ([journal](docs/fuzzing.md), in Polish).
 
 ```go
 hasher, err := password.NewHasher(password.Config{}) // one per application; limits concurrent hashing
