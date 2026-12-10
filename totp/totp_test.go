@@ -1,6 +1,7 @@
 package totp
 
 import (
+	"bytes"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -234,7 +235,7 @@ func TestURI(t *testing.T) {
 		"user information":                     "otpauth://user@totp/X:jan?secret=GEZDGNBV",
 		"a fragment":                           "otpauth://totp/X:jan?secret=GEZDGNBV#x",
 		"malformed parameters":                 "otpauth://totp/X:jan?secret=GEZDGNBV&a=%zz",
-		"too long":                             "otpauth://totp/X:jan?secret=GEZDGNBV&x=" + strings.Repeat("a", 2100),
+		"too long":                             "otpauth://totp/X:jan?secret=GEZDGNBV&x=" + strings.Repeat("a", maxURI),
 		"empty":                                "",
 	} {
 		k, err := ParseURI(s)
@@ -262,4 +263,40 @@ func Example() {
 	// otpauth://totp/Example:jan.kowalski@example.org?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=Example&algorithm=SHA1&digits=6&period=30
 	// 081804
 	// 37037036 true
+}
+
+// TestURIBounds: najdłuższy klucz, jaki biblioteka zapisuje, daje adres w granicy czytania i czyta się z powrotem,
+// także gdy każdy bajt nazw wymaga kodowania; klucz ponad granice nie jest zapisywany ani czytany (znalezisko
+// fuzzingu z 2026-12-09).
+// REQ: MFA-002 SAFE-005
+func TestURIBounds(t *testing.T) {
+	name := strings.Repeat(" ", MaxNameLength-1) + "!"
+	k := Key{Issuer: name, Account: "!" + name[1:], Secret: bytes.Repeat([]byte{0xa5}, MaxSecretLength)}
+	k.Params, _ = Params{Algorithm: SHA512, Digits: 8, Period: 120}.Normalized()
+	u := k.URI()
+	if u == "" || len(u) > maxURI {
+		t.Fatalf("the longest key gives an address of %d characters, limit %d", len(u), maxURI)
+	}
+	back, err := ParseURI(u)
+	if err != nil || back.Issuer != k.Issuer || back.Account != k.Account || !bytes.Equal(back.Secret, k.Secret) || back.Params != k.Params {
+		t.Fatalf("the longest key read back as %v", err)
+	}
+	for _, long := range []Key{
+		{Issuer: name + "x", Account: "a", Secret: []byte{1}},
+		{Account: name + "x", Secret: []byte{1}},
+		{Account: "a", Secret: make([]byte, MaxSecretLength+1)},
+	} {
+		if long.URI() != "" {
+			t.Errorf("a key over the bounds was written (issuer %d, account %d, secret %d bytes)", len(long.Issuer), len(long.Account), len(long.Secret))
+		}
+	}
+	for _, s := range []string{
+		"otpauth://totp/" + strings.Repeat("a", MaxNameLength+1) + "?secret=GEZDGNBV",
+		"otpauth://totp/a?secret=GEZDGNBV&issuer=" + strings.Repeat("i", MaxNameLength+1),
+		"otpauth://totp/a?secret=" + EncodeSecret(make([]byte, MaxSecretLength+1)),
+	} {
+		if _, err := ParseURI(s); codeOf(err) != CodeURIInvalid {
+			t.Errorf("an address over the bounds was read: %v", err)
+		}
+	}
 }

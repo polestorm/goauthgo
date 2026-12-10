@@ -14,8 +14,10 @@ na commicie `0e2f8ad` biegła 2026-12-07 i 08 na M6: każdy 2 procesy przez 12 h
 znalezisk (wiersze w tabeli „Przebiegi”; `gathering baseline coverage` w dziennikach wszystkich trzech; nowych
 wejść powodujących błąd nie ma, więc do `testdata/fuzz` nic nie doszło). `FuzzParseOTPAuth` (etap 6) miał dotąd tylko lokalny przebieg
 sprawdzający (60 s, `-parallel 2`, bez znalezisk). Kampania wszystkich czterech fuzzerów na commicie `e42c6af`
-(etapy 7 i 8) ruszyła 2026-12-09 o 20:05 na M5 Pro: każdy 3 procesy przez 8 h, czyli 24 h rdzenia; `gathering
-baseline coverage` potwierdzone w czterech dziennikach. Wiersze dopiszemy po jej zakończeniu (około 04:06).
+(etapy 7 i 8) biegła 2026-12-09 i 10 na M5 Pro, każdy 3 procesy przez 8 h (24 h rdzenia), z instrumentacją
+pokrycia. `FuzzParsePHC`, `FuzzParseCookie` i `FuzzParseForm` skończyły bez znalezisk. `FuzzParseOTPAuth` po
+niecałych 6 minutach znalazł naruszenie niezmiennika (tabela „Znaleziska”); poprawka z 2026-12-10 przeszła lokalny
+przebieg sprawdzający (100 s, `-parallel 2`), a pełnej kampanii ten fuzzer nadal nie ma.
 
 ## Gdzie wolno uruchamiać
 
@@ -76,6 +78,7 @@ Plan; niezmiennik każdego fuzzera doprecyzuje etap, który go dodaje.
 
 | Data | Fuzzer | Wejście | Co pokazało | Poprawka |
 |---|---|---|---|---|
+| 2026-12-09 | `FuzzParseOTPAuth` | `totp/testdata/fuzz/FuzzParseOTPAuth/47f62bead4e99f4f` (adres z 680 niezakodowanymi spacjami w nazwie konta) | `ParseURI` przyjmował adres, którego klucz `Key.URI` zapisywał jako adres dłuższy niż limit czytania 2048 znaków (spacja zajmuje po zakodowaniu trzy znaki), więc własnego zapisu biblioteka nie umiała przeczytać. Bez paniki i bez wycieku; aplikacja z bardzo długim loginem dostałaby adres nie do odczytania | 2026-12-10: granice klucza `MaxNameLength` (255 bajtów nazwy) i `MaxSecretLength` (128 bajtów sekretu) po obu stronach, limit czytania 4096 znaków, test `TestURIBounds` |
 
 ## Przebiegi
 
@@ -89,3 +92,7 @@ Ta tabela musi być ostatnia w pliku: `tools/fuzz` dopisuje wiersze na jego koń
 | 2026-12-07 17:36 | `0e2f8ad` | Mac mini M6 (Apple M6, darwin/arm64), 2 procesy, 24 h rdzenia | `FuzzParsePHC` (./password) | 12h0m1s | 4553913252 | ok |
 | 2026-12-07 17:36 | `0e2f8ad` | Mac mini M6 (Apple M6, darwin/arm64), 2 procesy, 24 h rdzenia | `FuzzParseForm` (./csrf) | 12h0m1s | 3029517822 | ok |
 | 2026-12-07 17:36 | `0e2f8ad` | Mac mini M6 (Apple M6, darwin/arm64), 2 procesy, 24 h rdzenia | `FuzzParseCookie` (./session) | 12h0m1s | 3048837343 | ok |
+| 2026-12-09 20:05 | `e42c6af` | Mac mini M5 Pro (darwin/arm64), 3 procesy, 0,3 h rdzenia | `FuzzParseOTPAuth` (./totp) | 5m50s | 46925124 | **błąd**: wejście `47f62bead4e99f4f` (tabela „Znaleziska”) |
+| 2026-12-09 20:05 | `e42c6af` | Mac mini M5 Pro (darwin/arm64), 3 procesy, 24 h rdzenia | `FuzzParsePHC` (./password) | 8h0m1s | 4054429882 | ok |
+| 2026-12-09 20:05 | `e42c6af` | Mac mini M5 Pro (darwin/arm64), 3 procesy, 24 h rdzenia | `FuzzParseCookie` (./session) | 8h0m1s | 2447670067 | ok |
+| 2026-12-09 20:05 | `e42c6af` | Mac mini M5 Pro (darwin/arm64), 3 procesy, 24 h rdzenia | `FuzzParseForm` (./csrf) | 8h0m1s | 2485946094 | ok |

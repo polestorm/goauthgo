@@ -33,11 +33,12 @@ func EncodeSecret(secret []byte) string {
 //
 //	otpauth://totp/Example:jan%40example.org?secret=...&issuer=Example&algorithm=SHA1&digits=6&period=30
 //
-// It returns an empty string when the key is not usable: no account name, a colon in a name, no secret or
-// parameters outside their bounds. The address contains the secret; show it once, over HTTPS, and do not log it.
+// It returns an empty string when the key is not usable: no account name, a colon in a name, a name longer than
+// [MaxNameLength], no secret, a secret longer than [MaxSecretLength] or parameters outside their bounds. The
+// address contains the secret; show it once, over HTTPS, and do not log it.
 func (k Key) URI() string {
 	p, ok := k.Params.Normalized()
-	if !ok || k.Account == "" || len(k.Secret) == 0 || strings.Contains(k.Issuer, ":") || strings.Contains(k.Account, ":") {
+	if !ok || !k.sized() || strings.Contains(k.Issuer, ":") || strings.Contains(k.Account, ":") {
 		return ""
 	}
 	label := url.PathEscape(k.Account)
@@ -54,13 +55,30 @@ func invalid(message string) (Key, error) {
 	return Key{}, &Error{Code: CodeURIInvalid, Message: message}
 }
 
-// maxURI ogranicza długość czytanego adresu.
-const maxURI = 2048
+// Bounds of a key that [Key.URI] writes and [ParseURI] reads.
+const (
+	// MaxNameLength is the greatest length of the issuer and of the account name, in bytes.
+	MaxNameLength = 255
+	// MaxSecretLength is the greatest length of the secret, in bytes.
+	MaxSecretLength = 128
+)
+
+// maxURI ogranicza długość czytanego adresu. Najdłuższy adres, jaki pisze URI, jest krótszy: nazwa wystawcy
+// występuje dwa razy, a każdy bajt nazwy zajmuje po zakodowaniu najwyżej trzy znaki (3 × 3 × 255 = 2295), sekret
+// 128 bajtów to 205 znaków Base32, reszta to mniej niż 100 znaków. TestURIBounds pilnuje tego rachunku.
+const maxURI = 4096
+
+// sized mówi, czy nazwy i sekret mieszczą się w granicach.
+func (k Key) sized() bool {
+	return k.Account != "" && len(k.Account) <= MaxNameLength && len(k.Issuer) <= MaxNameLength &&
+		len(k.Secret) > 0 && len(k.Secret) <= MaxSecretLength
+}
 
 // ParseURI reads an otpauth:// address of a TOTP key. It accepts what [Key.URI] writes and the common
 // variations: parameters in any order, a missing issuer, algorithm, digits or period (the defaults apply), a
 // secret in lower case or with padding. It refuses HOTP keys, unknown algorithms, parameters outside their
-// bounds, repeated parameters and an issuer parameter that contradicts the label. The error is an [*Error] with
+// bounds, names longer than [MaxNameLength], a secret longer than [MaxSecretLength], repeated parameters and an
+// issuer parameter that contradicts the label. The error is an [*Error] with
 // [CodeURIInvalid].
 func ParseURI(s string) (Key, error) {
 	if len(s) > maxURI {
@@ -118,6 +136,9 @@ func ParseURI(s string) (Key, error) {
 	var ok bool
 	if k.Params, ok = k.Params.Normalized(); !ok || len(k.Secret) == 0 {
 		return invalid("the secret is missing or a parameter is outside its bounds")
+	}
+	if !k.sized() {
+		return invalid("a name or the secret is too long")
 	}
 	return k, nil
 }

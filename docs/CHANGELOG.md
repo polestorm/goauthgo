@@ -56,3 +56,8 @@ Każdy wpis: wersja, data, klasa wpływu (format danych / zachowanie / dokumenta
   `EVT-004` (lista zdarzeń rozszerzona).
 - 2026-12-09: ADR 0007 (domyślne okno kodu TOTP zostaje ±1 okres; odstępstwo od ASVS V6.5.5 zapisane). Klasa:
   dokumentacja.
+- 2026-12-10: poprawka po fuzzingu w `totp`: `ParseURI` i `Key.URI` mają wspólne granice klucza (nowe stałe
+  `MaxNameLength` = 255 bajtów, `MaxSecretLength` = 128 bajtów), a limit długości czytanego adresu rośnie z 2048
+  do 4096 znaków, żeby każdy adres zapisany przez bibliotekę dawał się przeczytać. Klasa: zachowanie (`ParseURI`
+  odrzuca nazwy i sekrety ponad granice, `Key.URI` zwraca dla nich pusty napis). Dotknięte wymagania: `MFA-002`,
+  `SAFE-005`.

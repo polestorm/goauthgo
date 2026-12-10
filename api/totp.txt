@@ -4,6 +4,12 @@ const (
 	CodeURIInvalid Code = "totp-uri-invalid"
 )
 
+const (
+	MaxNameLength = 255
+
+	MaxSecretLength = 128
+)
+
 const MaxWindow = 2
 
 const (
