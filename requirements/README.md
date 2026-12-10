@@ -8,7 +8,7 @@ Każde wymaganie ma identyfikator `PREFIKS-nnn`. Testy odwołują się do nich p
 | `STD` | `standards.md` | mapa ASVS 5.0.0, NIST SP 800-63B-4, Part 11 §11.300, Aneks 11 pkt 12 → wymagania albo obowiązki wywołującego (`CR-nnn` w `docs/caller-responsibilities.md`) | 0 | przyjęte 2026-12-10 |
 | `API` | `api.md` | pokrycie wymagań i norm, brak zależności, wzorzec API, kody błędów, dokumentacja | 0, 1 | przyjęte |
 | `ACC` | `account.md` | konta, identyfikatory, stany, ponowne przypisanie | 3, 7 | przyjęte |
-| `PWD` | `password.md` | Argon2id, PHC, polityka, migracja | 1, 2, 3, 9 | PWD-001–013 i PWD-015 przyjęte; PWD-014 szkic (pytanie 14) |
+| `PWD` | `password.md` | Argon2id, PHC, polityka, migracja | 1, 2, 3, 9 | przyjęte (PWD-001–013, PWD-015); PWD-014 wycofane (ADR 0008) |
 | `SES` | `session.md` | sesje, ciasteczka, limity czasu | 3, 7, 8, 9 | przyjęte |
 | `STO` | `store.md` | kontrakt magazynu, `sqlstore`, migracje | 3 | przyjęte |
 | `CSRF` | `csrf.md` | ochrona przed CSRF, HTMX | 4 | przyjęte |

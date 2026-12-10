@@ -1,0 +1,24 @@
+OWASP ZAP 2.17.1 scan of cmd/demo, 2026-12-10, commit e9026b6 with uncommitted changes, darwin/arm64
+method: go -C tools/zap run . (spider and passive scan as a visitor and signed in; active scan signed in
+without the forms that check a password, then as a visitor; at most 10 minutes per active scan); took 5m5s
+
+active scan: 104 rule runs, 2941 requests
+security events the demo reported during the scan: login-failed 1035, login-succeeded 3, reset-failed 3, reset-requested 12, sessions-ended 25, total 5 kinds
+
+risk           rule     count alert
+Informational  10109    1     Modern Web Application
+                              GET /account
+Informational  10015    2     Re-examine Cache-control Directives
+                              GET 
+                              GET /account
+Informational  10112    1     Session Management Response Identified
+                              POST /login
+Informational  10104    3     User Agent Fuzzer
+                              GET 
+                              POST /account/sessions/end-others
+                              POST /account/totp/enroll
+Informational  10031    1     User Controllable HTML Element Attribute (Potential XSS)
+                              POST /account/totp/enroll
+
+alerts by risk: High 0, Medium 0, Low 0, Informational 5
+result: no alert of high or medium risk (criterion K3)

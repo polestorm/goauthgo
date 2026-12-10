@@ -18,8 +18,8 @@ pkt 12 oraz udowodnić, że podpis elektroniczny poprzedza ponowne uwierzytelnie
 2. **Hasła** (`password`): Argon2id (RFC 9106) w formacie PHC; weryfikacja istniejących haszy `gopasshashgo`;
    przehaszowanie na bieżące parametry przy udanym logowaniu; polityka według NIST SP 800-63B-4 (minimalna długość
    zależna od tego, czy włączony jest drugi składnik, długość maksymalna ≥ 64, bez reguł składu, sprawdzenie
-   z listą haseł popularnych i wyciekłych w trybie offline); wygasanie i historia haseł jako opcje dla odbiorców, których
-   procedury tego wymagają (domyślnie wyłączone, z uzasadnieniem w dokumentacji); ograniczenie równoległych haszowań.
+   z listą haseł popularnych i wyciekłych w trybie offline); bez wygasania i bez historii haseł (wycofane z wersji 1
+   decyzją z 2026-12-10, ADR 0008; propozycja wymieniała je jako opcje); ograniczenie równoległych haszowań.
 3. **Sesje** (`session`): identyfikator 256 bitów z `crypto/rand`, w magazynie tylko skrót; ciasteczko `__Host-`,
    `HttpOnly`, `Secure`, `SameSite=Lax` (opcja `Strict`); limit bezczynności i limit bezwzględny; nowy identyfikator po
    zalogowaniu i po zmianie uprawnień; wylogowanie z jednej i ze wszystkich sesji; lista aktywnych sesji konta.

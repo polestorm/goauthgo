@@ -8,12 +8,12 @@
 | wektory | `testdata/fetched/`, `TestVectors` | RFC 9106, 7693, 4226, 6238; hasze `gopasshashgo` (K2) |
 | porównanie | `tools/compare` (`x/crypto` jako czarna skrzynka) | Argon2id na losowych wejściach (K2) |
 | ataki | `TestAttackCatalog` w `internal/attack`, opis w `docs/attacks.md` | K3: 13 scenariuszy przez HTTP na całym stosie, z zegarem pod kontrolą testu |
-| skan | OWASP ZAP (czarna skrzynka); narzędzia jeszcze nie ma, pytanie otwarte 15 | `cmd/demo` bez ostrzeżeń wysokich i średnich (K3) |
+| skan | `tools/zap` (OWASP ZAP jako czarna skrzynka, ADR 0009), wyniki w `docs/results/zap-*.txt` | `cmd/demo` bez ostrzeżeń wysokich i średnich (K3) |
 | wymagania | `TestRequirementsCovered`, `TestAPISnapshot` | K4 |
 | magazyn | `storetest`, `tools/pgtest` | kontrakt magazynu w pamięci i na PostgreSQL 16–18 (ADR 0005) |
 | odporność | `FuzzParse*`, `tools/fuzz`, `docs/fuzzing.md` | K5 (na stacji M5 Pro, M6 albo Synology, według reguł rodziny) |
 | sekrety | `TestSecretsNeverLeak`, `TestStoreHoldsNoSecrets`, `TestNoIOImports`, `TestConstantTimeComparisons`, `TestClockComesFromConfig`, `TestRandomnessIsCryptographic` | K6 |
-| e2e | testy HTTP `cmd/demo` (bez przeglądarki) i ręczny przebieg w Chrome; automatu z przeglądarką jeszcze nie ma, pytanie otwarte 16 | K8 |
+| e2e | testy HTTP `cmd/demo` oraz `tools/e2e` (Chrome bez okna, ADR 0009) | K8: logowanie, HTMX, fałszerstwo z innej witryny, reset hasła, drugi składnik, lista sesji, wylogowanie |
 | dowody | `tools/evidence` | K9: wymagania i normy → testy → wynik przebiegu |
 | wydajność | `tools/bench`, wyniki w `docs/results/bench-*.txt` | K7 |
 
@@ -31,6 +31,7 @@
 | 2026-12-07 | `8d45fd0` + drzewo robocze etapu 7 | mapa nadal szkicem; 70 z 91 wymagań przyjętych z testami (doszły `EVT-001`–`EVT-005`, `ACC-001`–`ACC-006`, `RST-001`–`RST-006`, `PWD-009`, `PWD-010`, `SES-011`) | bez zmian | ponowne użycie tokenu resetu: odrzucone, także przy równoczesnych żądaniach (`storetest`); kradzież ciasteczka po resecie: sesje konta zakończone | etap 7; `storetest` z migracją 4 na PostgreSQL 16.9, 17.5 i 18.3 |
 | 2026-12-08 | `8d45fd0` + drzewo robocze etapów 7 i 8 | mapa nadal szkicem; 76 z 91 wymagań przyjętych z testami (doszły `REA-001`–`REA-005`, `SES-012`) | bez zmian | zgadywanie hasła w przejętej sesji: pięć nieudanych prób ponownego uwierzytelnienia kończy sesję, liczniki logowania właściciela bez zmian; podpis w cudzej sesji: adapter odrzuca żądanie, którego sesja nie jest sesją żądania | etap 8; podpis `gosigngo` (`3834ffd`) przez `adapters/gosigngo` w teście modułu adaptera |
 | 2026-12-10 | `878de5a` + drzewo robocze etapu 9 | mapa norm przyjęta: 114 wierszy dla 108 punktów K1, 92 z wymaganiem biblioteki, 22 po stronie wywołującego; 91 z 92 wymagań przyjętych z testami (szkic: `PWD-014`) | bez zmian w Argon2id | `TestAttackCatalog`: 13 scenariuszy, wszystkie przechodzą (zgadywanie hasła przez dobę: najwyżej 40 z 86 400 prób dociera do skrótu; blokada dokładnie po 100; credential stuffing: najwyżej 30 z 3600 par na godzinę z jednego adresu; zgadywanie kodu: najwyżej 20 na godzinę); skanu ZAP nie było | etap 9; `go test ./...`, `go test ./internal/attack -v`, `go -C tools/evidence run . -root ../.. -postgres` |
+| 2026-12-10 | `e9026b6` + drzewo robocze (druga część etapu 9) | 91 z 91 wymagań przyjętych z testami (`PWD-014` wycofane, ADR 0008) | bez zmian | skan OWASP ZAP 2.17.1 `cmd/demo`: 0 ostrzeżeń wysokich, 0 średnich, 0 niskich, 5 informacyjnych; aktywny skan 104 przebiegi reguł, 2941 żądań; demo zgłosiło w tym czasie 1035 nieudanych i 3 udane logowania (`docs/results/zap-2026-12-10.txt`). Pierwszy przebieg tego dnia dał jedno ostrzeżenie niskie (brak HSTS), poprawione w demo | `go -C tools/zap run . -root ../..`; `go -C tools/e2e test -count=3 ./...`: 3 z 3 przebiegów w Chrome przeszły, po 2,5 s |
 
 Czas Argon2id wobec `x/crypto` (ten sam przebieg, mediana z 5, darwin/arm64): własna implementacja jest wolniejsza
 o 7–21 % zależnie od parametrów (np. m=64 MiB, t=3, p=4: 51,9 ms wobec 47,9 ms). To pomiar orientacyjny z maszyny,
@@ -50,10 +51,12 @@ maszynach, które nie są serwerami produkcyjnymi; aplikacja powinna powtórzyć
 ```sh
 go -C tools/fetch run . -root ../..     # dane testowe (RFC, wykaz ASVS); bez nich TestStandardsCoverage kończy się błędem
 gofmt -l . && go vet ./... && go test ./...
-for tool in fetch fuzz compare pwlist bench evidence; do go -C tools/$tool vet ./... && go -C tools/$tool test ./...; done
+for tool in fetch fuzz compare pwlist bench evidence zap; do go -C tools/$tool vet ./... && go -C tools/$tool test ./...; done
 go test ./internal/attack -v            # katalog ataków K3
+go -C tools/e2e test ./...              # K8: demo w Chrome bez okna (wymaga Chrome albo Chromium)
+go -C tools/zap run . -root ../.. -summary ../../docs/results/zap-<data>.txt   # K3: skan ZAP, ok. 5 min; pierwszy raz pobiera ok. 340 MB do out/zap
 go -C tools/bench run .                 # K7: Argon2id i żądanie z sesją; wynik zapisujemy w docs/results/
-go -C tools/evidence run . -root ../.. -postgres -out ../../out/evidence/evidence.md   # K9: pakiet dowodów
+go -C tools/evidence run . -root ../.. -postgres -browser -out ../../out/evidence/evidence.md   # K9: pakiet dowodów
 go -C tools/pgtest test ./...          # sqlstore na PostgreSQL 18 pobranym do out/pgtest (GOAUTHGO_PG_VERSION=16|17|18;
                                        # GOAUTHGO_PG_DSN=postgres://… używa istniejącej bazy i kasuje w niej tabele goauthgo_*)
 go -C tools/compare run . -n 100000    # pełne porównanie z x/crypto (K2), ok. pół minuty

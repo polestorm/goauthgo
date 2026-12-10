@@ -71,3 +71,6 @@ Każdy wpis: wersja, data, klasa wpływu (format danych / zachowanie / dokumenta
   (bez zmiany formatu danych i bez migracji). Dotknięte wymagania: `CSRF-002`, `PWD-012`, `PWD-013`, `SES-007`,
   `SES-010`, `SES-013`, `THR-007`, `MFA-010`, `SAFE-002`–`SAFE-006`, `SAFE-008`, `SAFE-009` (przyjęte); mapa norm
   przyjęta.
+- 2026-12-10: etap 9, część druga. ADR 0008 (historia i wygasanie haseł wycofane z wersji 1; szkic `PWD-014` usunięty, ADR 0001 pkt 2 poprawiony)
+  i ADR 0009 (`tools/zap`, `tools/e2e`). `cmd/demo` wysyła po HTTPS nagłówek `Strict-Transport-Security`
+  (znalezisko skanu ZAP). Klasa: dokumentacja i narzędzia; kod biblioteki bez zmian.

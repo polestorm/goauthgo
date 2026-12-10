@@ -95,10 +95,13 @@ func readStandards(root string) ([]standard, error) {
 }
 
 // modules to moduły repozytorium z testami; ścieżka względem katalogu głównego.
-func modules(root string, withPostgres bool) []string {
-	list := []string{".", "tools/bench", "tools/fuzz", "tools/evidence"}
+func modules(root string, withPostgres, withBrowser bool) []string {
+	list := []string{".", "tools/bench", "tools/fuzz", "tools/evidence", "tools/zap"}
 	if withPostgres {
 		list = append(list, "tools/pgtest")
+	}
+	if withBrowser {
+		list = append(list, "tools/e2e")
 	}
 	if _, err := os.Stat(filepath.Join(root, "..", "gosigngo", "go.mod")); err == nil {
 		list = append(list, "adapters/gosigngo")
@@ -207,14 +210,15 @@ func main() {
 	root := flag.String("root", ".", "repository root")
 	outPath := flag.String("out", "", "file to write (default: standard output)")
 	withPostgres := flag.Bool("postgres", false, "also run tools/pgtest (downloads and starts PostgreSQL)")
+	withBrowser := flag.Bool("browser", false, "also run tools/e2e (starts Chrome)")
 	flag.Parse()
-	if err := run(*root, *outPath, *withPostgres); err != nil {
+	if err := run(*root, *outPath, *withPostgres, *withBrowser); err != nil {
 		fmt.Fprintln(os.Stderr, "evidence:", err)
 		os.Exit(1)
 	}
 }
 
-func run(root, outPath string, withPostgres bool) error {
+func run(root, outPath string, withPostgres, withBrowser bool) error {
 	reqs, err := readRequirements(root)
 	if err != nil {
 		return err
@@ -235,7 +239,7 @@ func run(root, outPath string, withPostgres bool) error {
 	fmt.Fprintf(&w, "# Evidence pack\n\nGenerated %s by `tools/evidence` at commit %s, %s, %s/%s.\n\n", time.Now().Format("2006-01-02 15:04"),
 		commit, runtime.Version(), runtime.GOOS, runtime.GOARCH)
 	fmt.Fprintf(&w, "For every requirement and every point of a standard: the tests that check it and their result in this run.\nThe texts of the requirements are in Polish, as in `requirements/`.\n\n## Test runs\n\n| Module | Result |\n|---|---|\n")
-	mods := modules(root, withPostgres)
+	mods := modules(root, withPostgres, withBrowser)
 	for _, m := range mods {
 		if err := scanTests(root, m, refs); err != nil {
 			return err

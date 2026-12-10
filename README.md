@@ -11,9 +11,9 @@ with the middleware `httpauth` refuse forged requests and guard the pages of sig
 `throttle` limits failed attempts, `totp` implements one-time codes, and `flow` ties the parts into sign-in
 with an optional second factor, account management, password change, password reset and re-authentication
 before a signature, reporting every outcome as a security event. The hardening stage has its
-[attack catalogue](docs/attacks.md), the measurements and the evidence tool; it is not finished.** Do not use it
-in production yet: the scan of the demo application with OWASP ZAP and an automated browser test have not been
-run, one parser has not had its full fuzzing campaign since its last fix, and nothing is released.
+[attack catalogue](docs/attacks.md), its measurements, a scan of the demo application with OWASP ZAP, a browser
+test and the evidence tool.** Do not use it in production yet: nothing is released, the first consuming
+application has not accepted it, and one parser is still in its fuzzing campaign after its last fix.
 
 ```go
 hasher, err := password.NewHasher(password.Config{}) // one per application; limits concurrent hashing
@@ -144,7 +144,9 @@ sign-ins of one account at the same moment may leave it one session over the lim
 How failed attempts are limited, with every default, is in [docs/throttling.md](docs/throttling.md). The
 [attack catalogue](docs/attacks.md) lists thirteen attacks that a test runs over HTTP against the whole stack: in
 it, of 86,400 password guesses on one account in 24 hours at most 40 reach the hash, and of 3,600 leaked pairs
-tried from one address in an hour at most 30.
+tried from one address in an hour at most 30. OWASP ZAP 2.17.1 raised no alert of high, medium or low risk
+against `cmd/demo` on 2026-12-10 ([result](docs/results/zap-2026-12-10.txt)); the forms that check a password
+inside a session were left out of its active scan ([why](docs/adr/0009-scan-and-browser-tools.md), in Polish).
 
 Argon2id and BLAKE2b are written in this module from RFC 9106 and RFC 7693. They pass every test vector of both
 documents, and Argon2id gives the same output as `golang.org/x/crypto/argon2` v0.59.0 on 100,000 random inputs

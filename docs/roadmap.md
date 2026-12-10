@@ -13,7 +13,7 @@ Szacunki z 2026-11-30, w godzinach pracy z asystentem; do potwierdzenia razem z 
 | 6 | TOTP i kody zapasowe | 4–6 h | zrobiony 2026-12-07 |
 | 7 | reset hasła, operacje administratora, ponowne przypisanie adresu, zdarzenia | 4–6 h | zrobiony 2026-12-07 |
 | 8 | ponowne uwierzytelnienie i adapter `gosigngo` | 2–3 h | zrobiony 2026-12-08 |
-| 9 | utwardzanie i odbiór: katalog ataków, ZAP, fuzzing, kalibracja Argon2id, pakiet dowodów | 5–8 h | w toku od 2026-12-10: brakuje skanu ZAP, automatu e2e z przeglądarką i odbioru w QMS |
+| 9 | utwardzanie i odbiór: katalog ataków, ZAP, fuzzing, kalibracja Argon2id, pakiet dowodów | 5–8 h | zrobiony 2026-12-10 po stronie biblioteki; zostaje odbiór w QMS (K8, u odbiorcy), wiersz kampanii `FuzzParseOTPAuth` i wydanie |
 | | **razem** | **42–64 h** | |
 
 ## Etap 9: co powstało (stan 2026-12-10)
@@ -34,9 +34,13 @@ Szacunki z 2026-11-30, w godzinach pracy z asystentem; do potwierdzenia razem z 
 - Znaleziska etapu: adres `otpauth` nie do odczytania po zapisie (fuzzing, poprawione 2026-12-10); odmowa zmiany
   hasła w sesji nie zgłaszała zdarzenia (przebieg w przeglądarce, poprawione: `reauth-failed` ze szczegółem
   `password-change`).
-- Czego nie ma: skanu OWASP ZAP (na maszynie nie ma ZAP, Javy ani Dockera; pytanie otwarte 15), automatycznego
-  testu e2e w przeglądarce (pytanie 16; jest ręczny przebieg w Chrome z 2026-12-10: logowanie, HTMX z tokenem,
-  żądanie bez tokenu odrzucone, wylogowanie), historii haseł `PWD-014` (pytanie 14), odbioru w QMS (K8, po
+- Skan OWASP ZAP: `tools/zap` (ADR 0009) pobiera ZAP 2.17.1 i Javę do `out/zap`, uruchamia demo po HTTPS
+  i skanuje je zalogowany i niezalogowany. Wynik z 2026-12-10: bez ostrzeżeń wysokich, średnich i niskich
+  (`docs/results/zap-2026-12-10.txt`); pierwszy przebieg znalazł brak nagłówka HSTS w demo, poprawiony.
+- Test w przeglądarce: `tools/e2e` (ADR 0009, Chrome bez okna przez `chromedp`) przechodzi przez logowanie, HTMX,
+  fałszerstwo z innej witryny, reset hasła, drugi składnik, listę sesji i wylogowanie.
+- Czego nie ma: historii i wygasania haseł (wycofane z wersji 1, ADR 0008), aktywnego skanu formularzy z hasłem wewnątrz
+  sesji (ADR 0009), skanu ZAP w CI (trwa 5 minut i pobiera 340 MB; biegnie lokalnie), odbioru w QMS (K8, po
   stronie odbiorcy), pełnej kampanii `FuzzParseOTPAuth` po poprawce (biegnie na M5 Pro na commicie `878de5a`).
 
 ## Etap 8: co powstało (2026-12-08)

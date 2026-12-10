@@ -17,7 +17,7 @@
 5. ~~**Lista haseł zakazanych.**~~ Rozstrzygnięte 2026-12-01: ADR 0004 pkt 2 (zgodnie z rekomendacją). Skąd i na jakiej licencji (np. listy popularnych haseł z projektów otwartych, zrzut
    skrótów k-anonimowych Have I Been Pwned)? Wymaga pracy offline (intranet). Rekomendacja: lista popularnych haseł
    na licencji otwartej, osadzona w binarce, z możliwością podania własnej przez wywołującego.
-6. **Okresowa zmiana hasła.** NIST jej odradza, a część procedur klientów i audytorów jej oczekuje (Part 11 §11.300(b)
+6. ~~**Okresowa zmiana hasła.**~~ Rozstrzygnięte 2026-12-10: ADR 0008 (wersja 1 nie ma wygasania haseł). NIST jej odradza, a część procedur klientów i audytorów jej oczekuje (Part 11 §11.300(b)
    mówi o okresowym przeglądzie). Rekomendacja: opcja wyłączona domyślnie, a w dokumentacji uzasadnienie z NIST do
    przedstawienia audytorowi.
 
@@ -65,15 +65,15 @@ Pytanie 13 powstało w etapie 6 (2026-12-07).
 
 Pytania 14–16 powstały w etapie 9 (2026-12-10).
 
-14. **Historia haseł (`PWD-014`).** Szkic z etapu 0 przewiduje opcję „zakaz powtórzenia ostatnich N haseł”. Żaden
+14. ~~**Historia haseł (`PWD-014`).**~~ Rozstrzygnięte 2026-12-10: ADR 0008 (wycofana z wersji 1). Szkic z etapu 0 przewiduje opcję „zakaz powtórzenia ostatnich N haseł”. Żaden
     punkt mapy norm jej nie wymaga (NIST SP 800-63B-4 odradza reguły, które skłaniają do haseł pochodnych; ASVS 5.0.0
     nie ma takiego wymagania), a kosztuje nową tabelę, migrację i interfejs magazynu. Rekomendacja: wycofać
     z wersji 1 i usunąć szkic; wrócić, gdy poprosi o to odbiorca.
-15. **Skan OWASP ZAP (druga połowa K3).** Na maszynie roboczej nie ma ZAP, Javy ani Dockera. Możliwości: (a) pobrać
+15. ~~**Skan OWASP ZAP (druga połowa K3).**~~ Rozstrzygnięte 2026-12-10: ADR 0009 (wariant a). Na maszynie roboczej nie ma ZAP, Javy ani Dockera. Możliwości: (a) pobrać
     ZAP z własnym środowiskiem Javy do `out/` narzędziem `tools/zap`, tak jak `tools/pgtest` pobiera PostgreSQL;
     (b) uruchamiać skan tylko w CI obrazem `zaproxy` (wymaga działającego GitHub Actions); (c) skan robi odbiorca.
     Rekomendacja: (a), z sumą kontrolną w `testdata/sources.json`. Wymaga zgody właściciela na pobranie.
-16. **Automatyczny test e2e w przeglądarce (K8).** Testy HTTP `cmd/demo` nie wykonują JavaScriptu, więc HTMX
+16. ~~**Automatyczny test e2e w przeglądarce (K8).**~~ Rozstrzygnięte 2026-12-10: ADR 0009 (`tools/e2e`). Testy HTTP `cmd/demo` nie wykonują JavaScriptu, więc HTMX
     sprawdza dziś tylko ręczny przebieg w Chrome. Automat wymaga sterownika przeglądarki (zależność w osobnym
     module `tools/e2e`, np. protokół DevTools) i przeglądarki na maszynie oraz w CI. Rekomendacja: osobny moduł
     z jedną zależnością, uruchamiany lokalnie i w CI; do decyzji właściciela, bo to nowa zależność narzędziowa.

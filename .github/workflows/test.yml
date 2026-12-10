@@ -41,7 +41,7 @@ jobs:
       - name: tools
         shell: bash
         run: |
-          for tool in fetch fuzz compare pwlist bench evidence; do
+          for tool in fetch fuzz compare pwlist bench evidence zap; do
             go -C tools/$tool vet ./...
             go -C tools/$tool test -short ./...
           done
@@ -80,3 +80,21 @@ jobs:
       - run: go -C tools/pgtest test -race -v ./...
         env:
           GOAUTHGO_PG_DSN: postgres://goauthgo:goauthgo@localhost:5432/goauthgo?sslmode=disable
+
+  # cmd/demo w prawdziwej przeglądarce (K8, ADR 0009); obraz ubuntu-latest ma Chrome
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache-dependency-path: tools/e2e/go.sum
+      - uses: actions/cache@v6
+        with:
+          path: testdata/fetched
+          key: fetched-${{ hashFiles('testdata/sources.json') }}
+      - name: fetch test data
+        run: go -C tools/fetch run . -root ../..
+      - run: go -C tools/e2e vet ./...
+      - run: go -C tools/e2e test -v ./...

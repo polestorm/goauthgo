@@ -26,6 +26,8 @@ Not in this test:
 - **timing of the answers.** The catalogue compares the number of hashings, which is exact. The wall-clock
   comparison of an existing and a missing account is the test `TestUniformTiming` of the package `flow`; its
   numbers are in [testing.md](testing.md).
-- **a scan with OWASP ZAP** of `cmd/demo`, the second half of K3: see [roadmap.md](roadmap.md).
+- **a scan with OWASP ZAP** of `cmd/demo`, the second half of K3: `tools/zap` runs it and the latest result is in
+  [results/](results/) (`zap-<date>.txt`). On 2026-12-10 ZAP 2.17.1 raised no alert of high, medium or low risk
+  after 2,941 requests of its active scan.
 - **attacks on the calling application**: cross-site scripting in its pages, a missing reverse-proxy address,
   transport security. They are listed in [caller-responsibilities.md](caller-responsibilities.md).

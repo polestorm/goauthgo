@@ -53,12 +53,12 @@ func TestMissingTestFails(t *testing.T) {
 	write("requirements/x.md", "Status: przyjęte\n\n| Id | Wymaganie |\n|---|---|\n| XXX-001 | ma test |\n| XXX-002 | nie ma testu |\n")
 	write("requirements/standards.md", "| Id | Punkt | Treść | Realizacja |\n|---|---|---|---|\n| STD-001 | P 1 | t | XXX-001 |\n| STD-002 | P 2 | t | CR-001 |\n")
 	write("x_test.go", "package x\n\nimport \"testing\"\n\n// RE"+"Q: XXX-001\nfunc TestOne(t *testing.T) {}\n")
-	for _, m := range []string{"tools/bench", "tools/fuzz", "tools/evidence", "tools/pgtest"} {
+	for _, m := range []string{"tools/bench", "tools/fuzz", "tools/evidence", "tools/zap", "tools/pgtest"} {
 		write(m+"/go.mod", "module example.org/x/"+m+"\n\ngo 1.26\n")
 		write(m+"/x.go", "package x\n")
 	}
 	out := filepath.Join(root, "out", "evidence.md")
-	err := run(root, out, false)
+	err := run(root, out, false, false)
 	if err == nil || !strings.Contains(err.Error(), "1 accepted") {
 		t.Fatalf("a requirement without a test: %v", err)
 	}
