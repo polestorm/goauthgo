@@ -174,7 +174,7 @@ func TestNoIOImports(t *testing.T) {
 			t.Errorf("package %s in libraryPackages has no Go files", pkg)
 		}
 	}
-	known := map[string]bool{"internal/testkit": true, "internal/project": true}
+	known := map[string]bool{"internal/testkit": true, "internal/project": true, "internal/attack": true}
 	for _, p := range libraryPackages {
 		known[p] = true
 	}

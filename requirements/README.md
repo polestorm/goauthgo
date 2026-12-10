@@ -5,19 +5,19 @@ Każde wymaganie ma identyfikator `PREFIKS-nnn`. Testy odwołują się do nich p
 
 | Prefiks | Plik | Zakres | Etap | Status |
 |---|---|---|---|---|
-| `STD` | `standards.md` | mapa ASVS 5.0.0, NIST SP 800-63B-4, Part 11 §11.300, Aneks 11 pkt 12 → wymagania albo obowiązki wywołującego (`CR-nnn` w `docs/caller-responsibilities.md`) | 0 | szkic |
+| `STD` | `standards.md` | mapa ASVS 5.0.0, NIST SP 800-63B-4, Part 11 §11.300, Aneks 11 pkt 12 → wymagania albo obowiązki wywołującego (`CR-nnn` w `docs/caller-responsibilities.md`) | 0 | przyjęte 2026-12-10 |
 | `API` | `api.md` | pokrycie wymagań i norm, brak zależności, wzorzec API, kody błędów, dokumentacja | 0, 1 | przyjęte |
 | `ACC` | `account.md` | konta, identyfikatory, stany, ponowne przypisanie | 3, 7 | przyjęte |
-| `PWD` | `password.md` | Argon2id, PHC, polityka, migracja | 1, 2, 3, 9 | PWD-001–011 i PWD-015 przyjęte, reszta szkic |
-| `SES` | `session.md` | sesje, ciasteczka, limity czasu | 3, 7, 8, 9 | SES-001–006, SES-008, SES-009, SES-011, SES-012 przyjęte, reszta szkic |
+| `PWD` | `password.md` | Argon2id, PHC, polityka, migracja | 1, 2, 3, 9 | PWD-001–013 i PWD-015 przyjęte; PWD-014 szkic (pytanie 14) |
+| `SES` | `session.md` | sesje, ciasteczka, limity czasu | 3, 7, 8, 9 | przyjęte |
 | `STO` | `store.md` | kontrakt magazynu, `sqlstore`, migracje | 3 | przyjęte |
-| `CSRF` | `csrf.md` | ochrona przed CSRF, HTMX | 4 | CSRF-001, CSRF-003, CSRF-004 przyjęte, CSRF-002 szkic |
-| `THR` | `throttle.md` | ograniczanie prób, blokady, wyliczanie kont | 5 | THR-001–006 przyjęte, THR-007 szkic |
-| `MFA` | `totp.md` | TOTP, kody zapasowe | 6, 7 | MFA-001–009 przyjęte, MFA-010 szkic |
+| `CSRF` | `csrf.md` | ochrona przed CSRF, HTMX | 4 | przyjęte |
+| `THR` | `throttle.md` | ograniczanie prób, blokady, wyliczanie kont | 5 | przyjęte |
+| `MFA` | `totp.md` | TOTP, kody zapasowe | 6, 7 | przyjęte |
 | `RST` | `reset.md` | odzyskiwanie i reset przez administratora | 7 | przyjęte |
 | `REA` | `reauth.md` | ponowne uwierzytelnienie | 8 | przyjęte |
 | `EVT` | `events.md` | kody zdarzeń | 7, 8 | przyjęte |
-| `SAFE` | `safety.md` | sekrety, czas stały, brak wejścia-wyjścia, dane prywatne | 0–9 | SAFE-001 i SAFE-007 przyjęte, reszta szkic |
+| `SAFE` | `safety.md` | sekrety, czas stały, brak wejścia-wyjścia, dane prywatne | 0–9 | przyjęte (SAFE-001–009) |
 
 ## Szkic a wymaganie przyjęte
 

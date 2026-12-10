@@ -76,6 +76,13 @@ const (
 	// CodeReauthEnded: a re-authentication failed once too often and the session was ended; the user must sign
 	// in again.
 	CodeReauthEnded Code = "reauth-session-ended"
+	// CodeSessionLimit: the account already has as many sessions as the session manager allows and the manager
+	// refuses further sign-ins ([github.com/polestorm/goauthgo/session.Config.RefuseOverLimit]).
+	CodeSessionLimit Code = "login-session-limit"
+	// CodeEnrollRequired: the application requires a second factor ([Config.RequireSecondFactor]) and the
+	// session was started with the password alone; until the user has set up a one-time password generator
+	// the session can do nothing else.
+	CodeEnrollRequired Code = "second-factor-enrollment-required"
 	// CodeMethod: the operation changes state and was called for a request with the method GET, HEAD or
 	// OPTIONS.
 	CodeMethod Code = "flow-method"
@@ -161,6 +168,13 @@ type Config struct {
 	// Factors holds the second factors. Nil means the application has none: Login never asks for a code and
 	// the operations on the second factor fail with CodeInvalid.
 	Factors store.Factors
+	// RequireSecondFactor makes the second factor obligatory. An account without a generator still signs in
+	// with its password, because it has no other way to set one up, but its session is restricted: the
+	// operations of the Flow other than EnrollTOTP, ConfirmTOTP, Reauthenticate and Logout fail with
+	// [CodeEnrollRequired], and [Flow.EnrollmentRequired] tells the application to show such a session nothing
+	// but the enrolment page. The owner of an account cannot remove its generator ([Flow.DisableTOTP] fails
+	// with [CodeNotAllowed]); an administrator still can. It needs Factors.
+	RequireSecondFactor bool
 	// Issuer is the name of the service that authenticator applications show next to the account.
 	Issuer string
 	// TOTP are the parameters of new one-time password generators. The zero value means the defaults of the
@@ -225,6 +239,7 @@ type Flow struct {
 	sendReset func(context.Context, ResetMessage) error
 	resetTTL  time.Duration
 	newID     func() string
+	second    bool
 }
 
 // New returns a Flow. It hashes one random password with the parameters of the Hasher, to have something to
@@ -249,6 +264,9 @@ func New(ctx context.Context, c Config) (*Flow, error) {
 		f.window = 1
 	case f.window < 0:
 		f.window = 0
+	}
+	if f.second = c.RequireSecondFactor; f.second && c.Factors == nil {
+		return nil, fail(CodeInvalid, "requiring a second factor needs a store for second factors")
 	}
 	if f.fresh == 0 {
 		f.fresh = DefaultFreshFor
@@ -415,6 +433,10 @@ func (f *Flow) authenticate(ctx context.Context, r *http.Request, c Credentials)
 func (f *Flow) start(ctx context.Context, w http.ResponseWriter, r *http.Request, acc store.Account, method, address string) (*session.Session, error) {
 	s, err := f.sessions.Start(ctx, w, r, session.Start{AccountID: acc.ID, Method: method, Address: address})
 	if err != nil {
+		var se *session.Error
+		if errors.As(err, &se) && se.Code == session.CodeLimit {
+			return nil, fail(CodeSessionLimit, "the account has as many sessions as it may have")
+		}
 		return nil, unavailable(err)
 	}
 	if err := f.emit(ctx, event.Event{Code: event.LoginSucceeded, AccountID: acc.ID, SessionID: s.ID, Address: address, Method: method}); err != nil {

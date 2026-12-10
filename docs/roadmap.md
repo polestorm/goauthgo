@@ -13,8 +13,31 @@ Szacunki z 2026-11-30, w godzinach pracy z asystentem; do potwierdzenia razem z 
 | 6 | TOTP i kody zapasowe | 4–6 h | zrobiony 2026-12-07 |
 | 7 | reset hasła, operacje administratora, ponowne przypisanie adresu, zdarzenia | 4–6 h | zrobiony 2026-12-07 |
 | 8 | ponowne uwierzytelnienie i adapter `gosigngo` | 2–3 h | zrobiony 2026-12-08 |
-| 9 | utwardzanie i odbiór: katalog ataków, ZAP, fuzzing, kalibracja Argon2id, pakiet dowodów | 5–8 h | — |
+| 9 | utwardzanie i odbiór: katalog ataków, ZAP, fuzzing, kalibracja Argon2id, pakiet dowodów | 5–8 h | w toku od 2026-12-10: brakuje skanu ZAP, automatu e2e z przeglądarką i odbioru w QMS |
 | | **razem** | **42–64 h** | |
+
+## Etap 9: co powstało (stan 2026-12-10)
+
+- Katalog ataków K3: `internal/attack` (`TestAttackCatalog`, 13 scenariuszy przez HTTP na całym stosie), opis
+  w `docs/attacks.md`.
+- K6: `TestSecretsNeverLeak` i `TestStoreHoldsNoSecrets` (scenariusz przez wszystkie operacje z sekretami),
+  testy repozytorium dla porównań w czasie stałym, zegara i losowości; `flow.Credentials`, `flow.Enrollment`
+  i `flow.ResetMessage` wypisane przez `fmt` dają stałe słowo.
+- K7: `tools/bench` i pomiar na darwin/arm64 oraz linux/amd64 (`docs/results/bench-2026-12-10.txt`); parametry
+  domyślne Argon2id zostają (druga opcja RFC 9106).
+- K9: `tools/evidence` składa pakiet dowodów z wymagań, mapy norm i wyniku `go test -json`.
+- Pozostałe szkice wymagań: lista sesji konta i kończenie wybranej (`session.Manager.List`, `EndByID`,
+  `flow.Sessions`, `flow.EndSession`), limit równoległych sesji (`session.Config.MaxPerAccount`,
+  `RefuseOverLimit`), polityka „drugi składnik wymagany” (`flow.Config.RequireSecondFactor`,
+  `Flow.EnrollmentRequired`), dokument `docs/throttling.md`. Mapa norm jest przyjęta.
+- `cmd/demo` ma wszystkie strony: zmiana hasła, reset odnośnikiem (wypisywanym w dzienniku), lista sesji.
+- Znaleziska etapu: adres `otpauth` nie do odczytania po zapisie (fuzzing, poprawione 2026-12-10); odmowa zmiany
+  hasła w sesji nie zgłaszała zdarzenia (przebieg w przeglądarce, poprawione: `reauth-failed` ze szczegółem
+  `password-change`).
+- Czego nie ma: skanu OWASP ZAP (na maszynie nie ma ZAP, Javy ani Dockera; pytanie otwarte 15), automatycznego
+  testu e2e w przeglądarce (pytanie 16; jest ręczny przebieg w Chrome z 2026-12-10: logowanie, HTMX z tokenem,
+  żądanie bez tokenu odrzucone, wylogowanie), historii haseł `PWD-014` (pytanie 14), odbioru w QMS (K8, po
+  stronie odbiorcy), pełnej kampanii `FuzzParseOTPAuth` po poprawce (biegnie na M5 Pro na commicie `878de5a`).
 
 ## Etap 8: co powstało (2026-12-08)
 

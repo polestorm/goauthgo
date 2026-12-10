@@ -62,3 +62,18 @@ Pytanie 13 powstało w etapie 6 (2026-12-07).
     toleruje spieszącego zegara; kod do 60 s); (c) tylko bieżący okres (ścisłe ASVS; użytkownik, który wpisze kod
     w ostatniej sekundzie, dostanie odmowę). Stan: zaimplementowano (a) z opcją (c); (b) wymagałoby okna
     niesymetrycznego. Rekomendacja: (a), z uzasadnieniem odstępstwa od ASVS w dokumentacji dla audytora.
+
+Pytania 14–16 powstały w etapie 9 (2026-12-10).
+
+14. **Historia haseł (`PWD-014`).** Szkic z etapu 0 przewiduje opcję „zakaz powtórzenia ostatnich N haseł”. Żaden
+    punkt mapy norm jej nie wymaga (NIST SP 800-63B-4 odradza reguły, które skłaniają do haseł pochodnych; ASVS 5.0.0
+    nie ma takiego wymagania), a kosztuje nową tabelę, migrację i interfejs magazynu. Rekomendacja: wycofać
+    z wersji 1 i usunąć szkic; wrócić, gdy poprosi o to odbiorca.
+15. **Skan OWASP ZAP (druga połowa K3).** Na maszynie roboczej nie ma ZAP, Javy ani Dockera. Możliwości: (a) pobrać
+    ZAP z własnym środowiskiem Javy do `out/` narzędziem `tools/zap`, tak jak `tools/pgtest` pobiera PostgreSQL;
+    (b) uruchamiać skan tylko w CI obrazem `zaproxy` (wymaga działającego GitHub Actions); (c) skan robi odbiorca.
+    Rekomendacja: (a), z sumą kontrolną w `testdata/sources.json`. Wymaga zgody właściciela na pobranie.
+16. **Automatyczny test e2e w przeglądarce (K8).** Testy HTTP `cmd/demo` nie wykonują JavaScriptu, więc HTMX
+    sprawdza dziś tylko ręczny przebieg w Chrome. Automat wymaga sterownika przeglądarki (zależność w osobnym
+    module `tools/e2e`, np. protokół DevTools) i przeglądarki na maszynie oraz w CI. Rekomendacja: osobny moduł
+    z jedną zależnością, uruchamiany lokalnie i w CI; do decyzji właściciela, bo to nowa zależność narzędziowa.

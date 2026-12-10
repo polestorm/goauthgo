@@ -22,6 +22,7 @@ memstore     magazyn w pamięci (testy, demo)
 sqlstore     magazyn w PostgreSQL przez database/sql (ADR 0005)
 storetest    testy zgodności dla każdej implementacji magazynu
 internal/argon2, internal/blake2b   (ADR 0002)
+internal/attack                     katalog ataków K3 jako test całego stosu (docs/attacks.md)
 ```
 
 `flow` jest jedynym miejscem, które łączy pakiety; aplikacja może użyć `flow` albo złożyć własny przepływ z części.
@@ -29,7 +30,7 @@ internal/argon2, internal/blake2b   (ADR 0002)
 `adapters/gosigngo` to osobny moduł (własny `go.mod`), który łączy `flow.ConfirmIdentity` z interfejsem
 `ceremony.Reauthenticator` biblioteki `gosigngo`; moduł biblioteki nie ma przez to żadnej zależności.
 
-`cmd/demo` (aplikacja demonstracyjna), `internal/project` (testy całego repozytorium) i `internal/testkit` nie należą
+`cmd/demo` (aplikacja demonstracyjna), `internal/project` (testy całego repozytorium), `internal/attack` i `internal/testkit` nie należą
 do biblioteki. `net/http` wolno importować tylko pakietom `httpauth`, `csrf` i `session`, `database/sql` tylko `sqlstore`,
 `testing` tylko `storetest` (`SAFE-001`).
 

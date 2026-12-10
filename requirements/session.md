@@ -23,12 +23,12 @@ Przyjęte w etapie 7 (2026-12-07).
 | SES-011 | Po zmianie hasła i po zmianie ustawień TOTP aplikacja może jednym wywołaniem zakończyć wszystkie pozostałe sesje konta; po resecie hasła, po zablokowaniu albo zamknięciu konta i po oznaczeniu hasła do zmiany biblioteka kończy wszystkie sesje sama. |
 | SES-012 | Każde żądanie weryfikuje token w magazynie po stronie serwera; sesja wygasła albo zakończona jest odrzucana. Sesje konta, które przestaje być aktywne, biblioteka kończy w chwili zmiany stanu (`flow.SetAccountState`), więc nie ma sesji konta nieaktywnego do odrzucenia. Żądanie z sesją po limicie czasu jest zgłaszane funkcji aplikacji (`session.Config.Expired`, zdarzenie `session-expired`), zanim sesja zostanie usunięta; sesje usunięte przez `Sweep` nie są zgłaszane (przyjęte w etapie 8). |
 
-Status: szkic
+Status: przyjęte
 
-Szkice z etapu 0 (2026-11-30); należą do etapów z kontami, zdarzeniami i pomiarem wydajności (7 i 9).
+Przyjęte w etapie 9 (2026-12-10).
 
 | Id | Wymaganie |
 |---|---|
-| SES-007 | Konto może wylistować swoje aktywne sesje (czas utworzenia, ostatnia aktywność, adres) oraz zakończyć wybraną, wszystkie albo wszystkie poza bieżącą. |
-| SES-010 | Limit równoległych sesji konta jest opcją; po jego osiągnięciu kończona jest najstarsza sesja albo logowanie jest odrzucane (wybór w konfiguracji). |
-| SES-013 | Obsługa żądania z ważną sesją, bez czasu magazynu, trwa poniżej 50 µs (`tools/bench`). |
+| SES-007 | Konto może wylistować swoje sesje, które nie minęły limitu czasu (czas uwierzytelnienia, ostatnia aktywność, adres, identyfikator), oraz zakończyć wybraną po identyfikatorze, wszystkie poza bieżącą albo bieżącą; zakończenie cudzej sesji wymaga niedawnego uwierzytelnienia i jest zgłaszane zdarzeniem. Cudzych sesji konto nie widzi i nie kończy. |
+| SES-010 | Limit równoległych sesji konta jest opcją (`session.Config.MaxPerAccount`, domyślnie brak limitu); po jego osiągnięciu kończona jest sesja o najstarszym uwierzytelnieniu albo, z `RefuseOverLimit`, logowanie jest odrzucane stałym kodem. Sesje po limicie czasu nie zajmują miejsca; ponowne logowanie w tej samej przeglądarce zastępuje jej sesję. |
+| SES-013 | Obsługa żądania z ważną sesją, bez czasu magazynu, trwa poniżej 50 µs (`tools/bench`, test `TestSessionBudget`). |

@@ -1,6 +1,6 @@
 # Error and result codes
 
-Status: 2026-12-08, stage 8: packages `password`, `store`, `session`, `csrf`, `httpauth`, `throttle`, `flow` and
+Status: 2026-12-10, stage 9: packages `password`, `store`, `session`, `csrf`, `httpauth`, `throttle`, `flow` and
 `totp`.
 
 Every error and every result of an operation carries a fixed code that the caller can translate. Messages are in
@@ -28,6 +28,7 @@ to the code: every `Code…` constant has a row, every row has a constant, and e
 | `session-expired` | `session.CodeExpired` | The session passed its inactivity limit or its absolute limit and has been ended. Ask the user to sign in again. |
 | `session-invalid` | `session.CodeInvalid` | The configuration or the arguments are not usable. |
 | `session-store-failure` | `session.CodeStore` | The store failed; the error wraps its error. Treat the request as not signed in and answer with HTTP 503. |
+| `session-limit` | `session.CodeLimit` | The account already has as many sessions as `Config.MaxPerAccount` allows and `Config.RefuseOverLimit` is set; no session was started. |
 | `csrf-cross-origin` | `csrf.CodeCrossOrigin` | A request that changes state came from another origin. HTTP 403. |
 | `csrf-token-missing` | `csrf.CodeTokenMissing` | A request that changes state within a session carries no CSRF token. HTTP 403. |
 | `csrf-token-mismatch` | `csrf.CodeTokenMismatch` | The CSRF token of the request is not the token of its session. HTTP 403. |
@@ -45,6 +46,8 @@ to the code: every `Code…` constant has a row, every row has a constant, and e
 | `login-locked` | `flow.CodeLocked` | The password of this login is locked after too many failed attempts, until it is reset. HTTP 429. |
 | `login-busy` | `flow.CodeBusy` | Too many passwords are being hashed at the same time; nothing was checked. HTTP 503. |
 | `login-unavailable` | `flow.CodeUnavailable` | A store failed; the error wraps the cause. Nobody was signed in. HTTP 503. |
+| `login-session-limit` | `flow.CodeSessionLimit` | The credentials were right, but the account already has as many sessions as the application allows and the session manager refuses further sign-ins. Nobody was signed in. |
+| `second-factor-enrollment-required` | `flow.CodeEnrollRequired` | The application requires a second factor and the session was started with the password alone; it can only set up a generator, re-authenticate and sign out. Show the enrolment page. |
 | `flow-method` | `flow.CodeMethod` | An operation that changes state was called for a request with the method GET, HEAD or OPTIONS. |
 | `flow-invalid` | `flow.CodeInvalid` | The configuration of the operations is not usable. |
 | `login-second-factor-required` | `flow.CodeSecondFactor` | The password is right and the account has a second factor, but no code was given. Ask for the code and sign in again with both. |

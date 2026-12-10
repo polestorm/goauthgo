@@ -17,7 +17,8 @@ sprawdzający (60 s, `-parallel 2`, bez znalezisk). Kampania wszystkich czterech
 (etapy 7 i 8) biegła 2026-12-09 i 10 na M5 Pro, każdy 3 procesy przez 8 h (24 h rdzenia), z instrumentacją
 pokrycia. `FuzzParsePHC`, `FuzzParseCookie` i `FuzzParseForm` skończyły bez znalezisk. `FuzzParseOTPAuth` po
 niecałych 6 minutach znalazł naruszenie niezmiennika (tabela „Znaleziska”); poprawka z 2026-12-10 przeszła lokalny
-przebieg sprawdzający (100 s, `-parallel 2`), a pełnej kampanii ten fuzzer nadal nie ma.
+przebieg sprawdzający (100 s, `-parallel 2`), a pełna kampania tego fuzzera na commicie `878de5a` (6 procesów przez 4 h, 24 h rdzenia) biegnie na M5 Pro od
+2026-12-10 11:33; jej wiersz dopiszemy po zakończeniu.
 
 ## Gdzie wolno uruchamiać
 

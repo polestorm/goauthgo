@@ -8,6 +8,8 @@ const (
 	CodeInvalid Code = "session-invalid"
 
 	CodeStore Code = "session-store-failure"
+
+	CodeLimit Code = "session-limit"
 )
 
 const (
@@ -36,6 +38,10 @@ type Config struct {
 	Strict bool
 
 	Persistent bool
+
+	MaxPerAccount int
+
+	RefuseOverLimit bool
 
 	Expired func(ctx context.Context, s *Session, limit string) error
 
@@ -99,7 +105,11 @@ func (m *Manager) EndAccount(ctx context.Context, accountID string) (int, error)
 
 func (m *Manager) EndAll(ctx context.Context) (int, error)
 
+func (m *Manager) EndByID(ctx context.Context, s *Session, id string) (bool, error)
+
 func (m *Manager) EndOthers(ctx context.Context, s *Session) (int, error)
+
+func (m *Manager) List(ctx context.Context, s *Session) ([]*Session, error)
 
 func (m *Manager) Load(ctx context.Context, r *http.Request) (*Session, error)
 

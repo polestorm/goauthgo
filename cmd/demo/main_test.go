@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/polestorm/goauthgo/flow"
 	"github.com/polestorm/goauthgo/password"
 	"github.com/polestorm/goauthgo/totp"
 )
@@ -286,5 +287,117 @@ func TestReauthFlow(t *testing.T) {
 	// piąta próba od razu jest opóźniona, więc sesja jeszcze trwa
 	if resp, page := b.do("POST", "/account/reauth", form("not the password at all")); resp.StatusCode != http.StatusConflict || !strings.Contains(page, "Wait a moment") {
 		t.Errorf("the fifth attempt at once: %d", resp.StatusCode)
+	}
+}
+
+// csrfOf czyta token CSRF ze strony konta.
+func csrfOf(t *testing.T, b *browser) string {
+	t.Helper()
+	_, page := b.do("GET", "/account", nil)
+	m := tokenField.FindStringSubmatch(page)
+	if m == nil {
+		t.Fatalf("no CSRF token on the account page: %q", page)
+	}
+	return m[1]
+}
+
+func signIn(t *testing.T, b *browser, pw string) {
+	t.Helper()
+	if resp, _ := b.do("POST", "/login", url.Values{"login": {demoLogin}, "password": {pw}}); resp.StatusCode != http.StatusSeeOther {
+		t.Fatalf("sign-in: %d", resp.StatusCode)
+	}
+}
+
+// Zmiana hasła na stronie konta: złe bieżące hasło i hasło za krótkie są odrzucone słowami dla użytkownika,
+// nowe hasło działa przy następnym logowaniu, stare nie.
+func TestPasswordChange(t *testing.T) {
+	b := newBrowser(t, nil)
+	signIn(t, b, testPassword)
+	const next = "zupelnie nowe haslo 2026 demo"
+	change := func(current, pw string) (*http.Response, string) {
+		return b.do("POST", "/account/password", url.Values{"csrf_token": {csrfOf(t, b)}, "current": {current}, "next": {pw}})
+	}
+	if resp, page := change("not the password at all", next); resp.StatusCode != http.StatusConflict || !strings.Contains(page, "password is not right") {
+		t.Errorf("a wrong current password: %d", resp.StatusCode)
+	}
+	if resp, page := change(testPassword, "short"); resp.StatusCode != http.StatusConflict || !strings.Contains(page, "not accepted") {
+		t.Errorf("a short new password: %d %q", resp.StatusCode, page)
+	}
+	if resp, page := change(testPassword, next); resp.StatusCode != http.StatusOK || !strings.Contains(page, "The password is changed") {
+		t.Fatalf("the change: %d", resp.StatusCode)
+	}
+	fresh := newBrowser(t, nil)
+	fresh.h = b.h
+	if resp, _ := fresh.do("POST", "/login", url.Values{"login": {demoLogin}, "password": {testPassword}}); resp.StatusCode != http.StatusUnauthorized {
+		t.Errorf("the old password: %d", resp.StatusCode)
+	}
+	signIn(t, fresh, next)
+}
+
+// Reset hasła: ta sama odpowiedź dla adresu z kontem i bez, odnośnik działa raz, sesje konta kończą się.
+func TestPasswordReset(t *testing.T) {
+	var sent []flow.ResetMessage
+	h, err := newApp(config{password: testPassword, params: password.Params{Memory: 64, Time: 1, Parallelism: 1},
+		sendReset: func(m flow.ResetMessage) { sent = append(sent, m) }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := &browser{t: t, h: h, cookies: map[string]string{}}
+	signIn(t, b, testPassword)
+	visitor := &browser{t: t, h: h, cookies: map[string]string{}}
+	if resp, page := visitor.do("GET", "/reset", nil); resp.StatusCode != http.StatusOK || !strings.Contains(page, "Send the link") {
+		t.Fatalf("the reset page: %d", resp.StatusCode)
+	}
+	_, known := visitor.do("POST", "/reset/request", url.Values{"login": {demoLogin}})
+	_, unknown := visitor.do("POST", "/reset/request", url.Values{"login": {"nobody@example.org"}})
+	if known != unknown || !strings.Contains(known, "on its way") || len(sent) != 1 {
+		t.Fatalf("the answers differ or %d messages were sent", len(sent))
+	}
+	token := sent[0].Token
+	if resp, page := visitor.do("GET", "/reset/new?token="+url.QueryEscape(token), nil); resp.StatusCode != http.StatusOK || !strings.Contains(page, `name="token" value="`+token+`"`) {
+		t.Fatalf("the page of the link: %d", resp.StatusCode)
+	}
+	const next = "haslo po resecie w demo 2026"
+	if resp, page := visitor.do("POST", "/reset", url.Values{"token": {token}, "next": {"short"}}); resp.StatusCode != http.StatusConflict || !strings.Contains(page, "not accepted") {
+		t.Errorf("a short password: %d %q", resp.StatusCode, page)
+	}
+	if resp, page := visitor.do("POST", "/reset", url.Values{"token": {token}, "next": {next}}); resp.StatusCode != http.StatusOK || !strings.Contains(page, "The password is changed") {
+		t.Fatalf("the reset: %d %q", resp.StatusCode, page)
+	}
+	if resp, page := visitor.do("POST", "/reset", url.Values{"token": {token}, "next": {next + " again"}}); resp.StatusCode != http.StatusConflict || !strings.Contains(page, "does not work any more") {
+		t.Errorf("the link used twice: %d", resp.StatusCode)
+	}
+	if resp, _ := b.do("GET", "/account", nil); resp.StatusCode != http.StatusSeeOther {
+		t.Errorf("a session from before the reset: %d", resp.StatusCode)
+	}
+	signIn(t, visitor, next)
+}
+
+// Lista sesji na stronie konta i zakończenie cudzej sesji tego samego konta.
+func TestSessionsPage(t *testing.T) {
+	b := newBrowser(t, nil)
+	signIn(t, b, testPassword)
+	other := &browser{t: t, h: b.h, cookies: map[string]string{}}
+	signIn(t, other, testPassword)
+	_, page := b.do("GET", "/account", nil)
+	ids := regexp.MustCompile(`name="id" value="([0-9a-f]{16})"`).FindAllStringSubmatch(page, -1)
+	if len(ids) != 1 || strings.Count(page, "signed in at") != 2 || !strings.Contains(page, "(this session)") {
+		t.Fatalf("the list of sessions: %d ids in %q", len(ids), page)
+	}
+	if resp, _ := b.do("POST", "/account/sessions/end", url.Values{"csrf_token": {csrfOf(t, b)}, "id": {ids[0][1]}}); resp.StatusCode != http.StatusSeeOther {
+		t.Fatalf("ending a session: %d", resp.StatusCode)
+	}
+	if resp, _ := other.do("GET", "/account", nil); resp.StatusCode != http.StatusSeeOther {
+		t.Errorf("the ended session still works: %d", resp.StatusCode)
+	}
+	if resp, _ := b.do("GET", "/account", nil); resp.StatusCode != http.StatusOK {
+		t.Errorf("the own session: %d", resp.StatusCode)
+	}
+	signIn(t, other, testPassword)
+	if resp, _ := b.do("POST", "/account/sessions/end-others", url.Values{"csrf_token": {csrfOf(t, b)}}); resp.StatusCode != http.StatusSeeOther {
+		t.Fatalf("ending the other sessions: %d", resp.StatusCode)
+	}
+	if resp, _ := other.do("GET", "/account", nil); resp.StatusCode != http.StatusSeeOther {
+		t.Errorf("another session survived: %d", resp.StatusCode)
 	}
 }

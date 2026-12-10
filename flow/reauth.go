@@ -202,6 +202,11 @@ func (f *Flow) Reauthenticate(ctx context.Context, w http.ResponseWriter, r *htt
 // Reauthenticate, with the same errors; when the limit is reached the session is ended in the store, and the
 // cookie the browser still holds stops working.
 func (f *Flow) ConfirmIdentity(ctx context.Context, s *session.Session, c Credentials, need Components) (Confirmation, error) {
+	if s != nil {
+		if err := f.enrolled(s); err != nil {
+			return Confirmation{}, err
+		}
+	}
 	acc, method, err := f.recheck(ctx, nil, s, c, need)
 	if err != nil {
 		return Confirmation{}, err
@@ -217,6 +222,9 @@ func (f *Flow) ConfirmIdentity(ctx context.Context, s *session.Session, c Creden
 func (f *Flow) EndOtherSessions(ctx context.Context, s *session.Session) (int, error) {
 	if s == nil || f.now().Sub(s.AuthenticatedAt) > f.fresh {
 		return 0, fail(CodeReauth, "the operation needs a recent authentication")
+	}
+	if err := f.enrolled(s); err != nil {
+		return 0, err
 	}
 	n, err := f.sessions.EndOthers(ctx, s)
 	if err != nil {

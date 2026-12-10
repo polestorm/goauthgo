@@ -55,6 +55,8 @@ const (
 	CodeInvalid Code = "session-invalid"
 	// CodeStore: the store failed; Err holds its error. The request must be treated as not signed in.
 	CodeStore Code = "session-store-failure"
+	// CodeLimit: the account already has [Config.MaxPerAccount] sessions and [Config.RefuseOverLimit] is set.
+	CodeLimit Code = "session-limit"
 )
 
 // Error is the error type of this package.
@@ -115,6 +117,14 @@ type Config struct {
 	// Persistent makes the browser keep the cookie until the absolute limit instead of forgetting it when it is
 	// closed.
 	Persistent bool
+	// MaxPerAccount limits how many sessions one account may have at a time. Zero means no limit. When an
+	// account at the limit signs in again, its session with the oldest authentication is ended, or, with
+	// RefuseOverLimit, [Manager.Start] fails with [CodeLimit]. Two sign-ins of one account arriving at the same
+	// moment may leave it one session over the limit until the next sign-in.
+	MaxPerAccount int
+	// RefuseOverLimit makes a sign-in over MaxPerAccount fail instead of ending the oldest session. A user who
+	// lost a device then waits for a session to expire, unless an administrator ends the sessions of the account.
+	RefuseOverLimit bool
 	// Expired, when not nil, is called when a request arrives with a session that has passed a time limit,
 	// before the session is removed; limit is "idle" or "absolute". It is for the audit trail. If it returns an
 	// error, Load fails with [CodeStore] and the session stays, so that the next request reports it
@@ -134,6 +144,8 @@ type Manager struct {
 	touch      time.Duration
 	sameSite   http.SameSite
 	persistent bool
+	max        int
+	refuse     bool
 	expired    func(context.Context, *Session, string) error
 	now        func() time.Time
 }
@@ -150,8 +162,8 @@ func New(c Config) (*Manager, error) {
 	if !strings.HasPrefix(c.CookieName, "__Host-") || !validName(c.CookieName) {
 		return nil, fail(CodeInvalid, "the cookie name must be a cookie name that starts with __Host-")
 	}
-	if c.IdleTimeout < 0 || c.AbsoluteTimeout < 0 {
-		return nil, fail(CodeInvalid, "a time limit is negative")
+	if c.IdleTimeout < 0 || c.AbsoluteTimeout < 0 || c.MaxPerAccount < 0 {
+		return nil, fail(CodeInvalid, "a time limit or the limit of sessions is negative")
 	}
 	if c.IdleTimeout == 0 {
 		c.IdleTimeout = DefaultIdleTimeout
@@ -165,6 +177,7 @@ func New(c Config) (*Manager, error) {
 	m := &Manager{
 		store: c.Store, name: c.CookieName, idle: c.IdleTimeout, absolute: c.AbsoluteTimeout,
 		touch: c.TouchInterval, sameSite: http.SameSiteLaxMode, persistent: c.Persistent, expired: c.Expired, now: c.Now,
+		max: c.MaxPerAccount, refuse: c.RefuseOverLimit,
 	}
 	if c.Strict {
 		m.sameSite = http.SameSiteStrictMode
@@ -318,6 +331,11 @@ func (m *Manager) Start(ctx context.Context, w http.ResponseWriter, r *http.Requ
 		return nil, fail(CodeInvalid, "a session needs an account and an authentication method")
 	}
 	now := m.now()
+	if m.max > 0 {
+		if err := m.makeRoom(ctx, r, s.AccountID); err != nil {
+			return nil, err
+		}
+	}
 	token, hash, csrf := newToken()
 	rec := store.Session{
 		TokenHash: hash, AccountID: s.AccountID, AuthenticatedAt: now, LastSeenAt: now, Method: s.Method, Address: s.Address,
@@ -333,6 +351,81 @@ func (m *Manager) Start(ctx context.Context, w http.ResponseWriter, r *http.Requ
 	}
 	m.setCookie(w, token, now)
 	return m.view(rec, csrf), nil
+}
+
+// live zwraca sesje konta, które nie minęły żadnego limitu czasu, od najstarszego uwierzytelnienia.
+func (m *Manager) live(ctx context.Context, accountID string) ([]store.Session, error) {
+	all, err := m.store.AccountSessions(ctx, accountID)
+	if err != nil {
+		return nil, storeFailure(err)
+	}
+	now, list := m.now(), all[:0]
+	for _, rec := range all {
+		if now.Sub(rec.LastSeenAt) < m.idle && now.Sub(rec.AuthenticatedAt) < m.absolute {
+			list = append(list, rec)
+		}
+	}
+	return list, nil
+}
+
+// makeRoom pilnuje limitu sesji konta przed założeniem nowej: sesja, którą żądanie już niesie, nie liczy się,
+// bo Start ją zastąpi.
+func (m *Manager) makeRoom(ctx context.Context, r *http.Request, accountID string) error {
+	list, err := m.live(ctx, accountID)
+	if err != nil {
+		return err
+	}
+	if old, _, ok := m.fromRequest(r); ok {
+		for i, rec := range list {
+			if rec.TokenHash == old {
+				list = append(list[:i], list[i+1:]...)
+				break
+			}
+		}
+	}
+	if len(list) >= m.max && m.refuse {
+		return fail(CodeLimit, "the account has as many sessions as it may have")
+	}
+	for ; len(list) >= m.max; list = list[1:] {
+		if err := m.store.DeleteSession(ctx, list[0].TokenHash); err != nil && !isNotFound(err) {
+			return storeFailure(err)
+		}
+	}
+	return nil
+}
+
+// List returns the sessions of the account of s that have not passed a time limit, oldest authentication first.
+// The one whose ID equals s.ID is the session of the caller. The sessions returned carry no CSRF token and
+// cannot be used in place of a loaded session.
+func (m *Manager) List(ctx context.Context, s *Session) ([]*Session, error) {
+	list, err := m.live(ctx, s.AccountID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*Session, len(list))
+	for i, rec := range list {
+		out[i] = m.view(rec, "")
+		out[i].hash = store.TokenHash{}
+	}
+	return out, nil
+}
+
+// EndByID ends the session of the account of s that has the given ID, as listed by [Manager.List], and reports
+// whether there was one. It does not touch the cookie; to end the session of the caller use [Manager.End].
+func (m *Manager) EndByID(ctx context.Context, s *Session, id string) (bool, error) {
+	all, err := m.store.AccountSessions(ctx, s.AccountID)
+	if err != nil {
+		return false, storeFailure(err)
+	}
+	for _, rec := range all {
+		if hmac.Equal([]byte(sessionID(rec.TokenHash)), []byte(id)) {
+			if err := m.store.DeleteSession(ctx, rec.TokenHash); err != nil && !isNotFound(err) {
+				return false, storeFailure(err)
+			}
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // Load returns the session of the request. It fails with [CodeNone] when the request carries no session the

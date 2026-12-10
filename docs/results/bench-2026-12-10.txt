@@ -1,0 +1,29 @@
+date 2026-12-10, go1.26.6, darwin/arm64, 10 CPUs, host Apple M4 laptop (10 cores), on mains power
+
+Argon2id, 15 hashes per candidate, one at a time; then 10 at once (wall time for all)
+parameters                                                   median        min        max   alloc/hash     all CPUs
+OWASP minimum (19 MiB, t=2, p=1)                             17.6ms     17.2ms       25ms        19 MiB       47.8ms
+OWASP (46 MiB, t=1, p=1)                                     23.5ms     22.7ms     23.9ms        46 MiB       63.4ms
+RFC 9106 second option, the default (64 MiB, t=3, p=4)       29.8ms       29ms     31.8ms        64 MiB      222.4ms
+64 MiB, t=3, p=1                                            105.3ms    103.8ms    171.5ms        64 MiB      225.2ms
+128 MiB, t=3, p=4                                            62.4ms     60.9ms     65.3ms       128 MiB      467.9ms
+
+request with a valid session, store answering at no cost (limit 50µs)
+GET of a protected page                                       869ns ok
+POST with the CSRF token in the header                        934ns ok
+
+----
+
+date 2026-12-10, go1.26.6, linux/amd64, 4 CPUs, host Synology DS224+ (Celeron J4125, 4 cores)
+
+Argon2id, 7 hashes per candidate, one at a time; then 4 at once (wall time for all)
+parameters                                                   median        min        max   alloc/hash     all CPUs
+OWASP minimum (19 MiB, t=2, p=1)                            104.2ms    102.1ms    111.9ms        19 MiB      151.7ms
+OWASP (46 MiB, t=1, p=1)                                    135.9ms      135ms    141.8ms        46 MiB      206.8ms
+RFC 9106 second option, the default (64 MiB, t=3, p=4)      160.7ms    153.3ms    179.4ms        64 MiB      614.4ms
+64 MiB, t=3, p=1                                            535.7ms    531.4ms    544.4ms        64 MiB        625ms
+128 MiB, t=3, p=4                                           319.7ms    314.2ms    395.5ms       128 MiB      1.2789s
+
+request with a valid session, store answering at no cost (limit 50µs)
+GET of a protected page                                     9.473µs ok
+POST with the CSRF token in the header                      9.932µs ok

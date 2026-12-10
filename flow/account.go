@@ -130,6 +130,9 @@ func (f *Flow) ChangeLogin(ctx context.Context, s *session.Session, newLogin str
 	if s == nil || f.now().Sub(s.AuthenticatedAt) > f.fresh {
 		return fail(CodeReauth, "the operation needs a recent authentication")
 	}
+	if err := f.enrolled(s); err != nil {
+		return err
+	}
 	newLogin = f.login(newLogin)
 	if newLogin == "" || strings.IndexByte(newLogin, 0) >= 0 {
 		return fail(CodeInvalid, "an account needs a login")
@@ -221,15 +224,27 @@ func (f *Flow) ChangePassword(ctx context.Context, s *session.Session, current, 
 	if s == nil {
 		return fail(CodeReauth, "the operation needs a session")
 	}
+	if err := f.enrolled(s); err != nil {
+		return err
+	}
 	acc, err := f.account(ctx, s.AccountID)
 	if err != nil {
 		return err
 	}
+	// odmowa w otwartej sesji to próba nieuprawnionego użycia: trafia do zdarzeń tak jak nieudane ponowne
+	// uwierzytelnienie
+	refused := func(e *Error) error {
+		ev := event.Event{Code: event.ReauthFailed, AccountID: acc.ID, SessionID: s.ID, Reason: string(e.Code), Detail: "password-change"}
+		if err := f.emit(ctx, ev); err != nil {
+			return err
+		}
+		return e
+	}
 	if err := f.limiter.Begin(ctx, FactorPassword, acc.Login, ""); err != nil {
-		return throttled(err, FactorPassword)
+		return refused(throttled(err, FactorPassword))
 	}
 	if acc.PasswordHash == "" || f.hasher.Verify(ctx, current, acc.PasswordHash) != nil {
-		return failed()
+		return refused(failed())
 	}
 	if err := f.limiter.Succeed(ctx, FactorPassword, acc.Login); err != nil {
 		return unavailable(err)

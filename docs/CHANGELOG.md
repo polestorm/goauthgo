@@ -61,3 +61,13 @@ Każdy wpis: wersja, data, klasa wpływu (format danych / zachowanie / dokumenta
   do 4096 znaków, żeby każdy adres zapisany przez bibliotekę dawał się przeczytać. Klasa: zachowanie (`ParseURI`
   odrzuca nazwy i sekrety ponad granice, `Key.URI` zwraca dla nich pusty napis). Dotknięte wymagania: `MFA-002`,
   `SAFE-005`.
+- 2026-12-10: etap 9, część pierwsza. `session`: `Config.MaxPerAccount`, `Config.RefuseOverLimit`, kod
+  `session-limit`, `Manager.List`, `Manager.EndByID`. `flow`: `Sessions`, `EndSession`, `EnrollmentRequired`,
+  `Config.RequireSecondFactor`, kody `login-session-limit` i `second-factor-enrollment-required`; metody `String`
+  i `GoString` na `Credentials`, `Enrollment` i `ResetMessage` (stałe słowo zamiast sekretu); odmowa zmiany hasła
+  z powodu złego bieżącego hasła albo opóźnienia zgłasza zdarzenie `reauth-failed` ze szczegółem
+  `password-change`; zdarzenie `sessions-ended` ma szczegół `one` przy zakończeniu jednej sesji. Nowe:
+  `internal/attack`, `tools/bench`, `tools/evidence`, `docs/attacks.md`, `docs/throttling.md`. Klasa: zachowanie
+  (bez zmiany formatu danych i bez migracji). Dotknięte wymagania: `CSRF-002`, `PWD-012`, `PWD-013`, `SES-007`,
+  `SES-010`, `SES-013`, `THR-007`, `MFA-010`, `SAFE-002`–`SAFE-006`, `SAFE-008`, `SAFE-009` (przyjęte); mapa norm
+  przyjęta.

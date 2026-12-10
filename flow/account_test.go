@@ -333,8 +333,13 @@ func TestChangeLogin(t *testing.T) {
 func TestChangePassword(t *testing.T) {
 	x := setupFull(t, throttle.Config{})
 	s, _ := x.loginAs(goodLogin, goodPassword)
+	first := len(x.events)
 	if err := x.f.ChangePassword(ctx, s, "kq zielony autobus 2026", newPassword); codeOf(err) != CodeFailed {
 		t.Fatalf("a wrong current password: %v", err)
+	}
+	if len(x.events) != first+1 || x.events[first].Code != event.ReauthFailed || x.events[first].Reason != string(CodeFailed) ||
+		x.events[first].Detail != "password-change" || x.events[first].SessionID != s.ID {
+		t.Errorf("a wrong current password was not reported: %+v", x.events[first:])
 	}
 	if st, _ := x.limiter.Status(ctx, FactorPassword, goodLogin); st.Failures != 1 {
 		t.Errorf("a wrong current password was not counted: %+v", st)

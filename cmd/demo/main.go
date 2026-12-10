@@ -1,10 +1,12 @@
 // Command demo is the demonstration application of goauthgo: a server-rendered net/http application with local
 // accounts that the end-to-end tests and the OWASP ZAP scan run against (criteria K3 and K8, ADR 0001).
 //
-// As of stage 6 it signs a user in with a password through flow.Login, with limits on failed attempts, keeps the
-// session in a cookie, protects the pages of the account, refuses forged requests and shows one HTMX
-// interaction, and lets the user set up an authenticator application with backup codes. Password reset and
-// signing arrive with their stages (docs/roadmap.md); their routes answer 501 until then.
+// It signs a user in with a password through flow.Login, with limits on failed attempts, keeps the session in a
+// cookie, protects the pages of the account, refuses forged requests and shows one HTMX interaction. On the
+// account page the user sets up an authenticator application with backup codes, confirms their identity before
+// a sample signature, changes the password and sees and ends the sessions of the account. A forgotten password
+// is reset with a link; the demo has no mail, so it writes the link to its log, which a real application must
+// never do.
 //
 // Usage:
 //
@@ -81,9 +83,11 @@ func main() {
 
 // config to wszystko, co aplikacja dostaje z zewnątrz.
 type config struct {
-	htmx     []byte          // treść htmx.min.js albo nil
-	password string          // hasło konta demonstracyjnego
-	params   password.Params // zero: parametry domyślne
+	htmx []byte // treść htmx.min.js albo nil
+	// sendReset zastępuje w testach wypisanie odnośnika resetu w dzienniku
+	sendReset func(m flow.ResetMessage)
+	password  string          // hasło konta demonstracyjnego
+	params    password.Params // zero: parametry domyślne
 }
 
 type app struct {
@@ -93,21 +97,20 @@ type app struct {
 	flow     *flow.Flow
 	htmx     []byte
 	pings    atomic.Int64
-}
-
-// pendingRoutes to strony, które powstaną w kolejnych etapach; do tego czasu odpowiadają 501 z numerem etapu.
-var pendingRoutes = []struct {
-	pattern string
-	stage   int
-}{
-	{"POST /account/password", 7},
-	{"POST /reset", 7},
+	// sendReset dostaje wiadomość z tokenem resetu; demo wypisuje odnośnik w dzienniku zamiast wysyłać pocztę
+	sendReset func(m flow.ResetMessage)
 }
 
 // newApp buduje całą aplikację: konto demonstracyjne, trasy, pośrednik uwierzytelniania i nagłówki odpowiedzi.
 func newApp(c config) (http.Handler, error) {
 	ctx := context.Background()
-	a := &app{accounts: memstore.New(), htmx: c.htmx}
+	a := &app{accounts: memstore.New(), htmx: c.htmx, sendReset: c.sendReset}
+	if a.sendReset == nil {
+		a.sendReset = func(m flow.ResetMessage) {
+			// tylko demo: prawdziwa aplikacja wysyła odnośnik właścicielowi i nigdy go nie loguje
+			log.Printf("password reset for %s: open /reset/new?token=%s (works until %s)", m.Login, m.Token, m.ExpiresAt.Format("15:04:05"))
+		}
+	}
 	var err error
 	if a.hasher, err = password.NewHasher(password.Config{Params: c.params}); err != nil {
 		return nil, err
@@ -137,7 +140,8 @@ func newApp(c config) (http.Handler, error) {
 		Accounts: a.accounts, Hasher: a.hasher, Limiter: limiter, Sessions: a.sessions,
 		NormalizeLogin: func(login string) string { return strings.ToLower(strings.TrimSpace(login)) },
 		Factors:        a.accounts, Issuer: "goauthgo demo",
-		Events: events,
+		Events: events, Resets: a.accounts,
+		SendReset: func(_ context.Context, m flow.ResetMessage) error { a.sendReset(m); return nil },
 	}); err != nil {
 		return nil, err
 	}
@@ -163,11 +167,15 @@ func newApp(c config) (http.Handler, error) {
 	mux.Handle("POST /account/totp/disable", auth.Require(http.HandlerFunc(a.totpDisable)))
 	mux.Handle("POST /account/reauth", auth.Require(http.HandlerFunc(a.reauth)))
 	mux.Handle("POST /sign", auth.Require(http.HandlerFunc(a.sign)))
-	for _, r := range pendingRoutes {
-		mux.Handle(r.pattern, auth.Require(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			http.Error(w, "not implemented yet", http.StatusNotImplemented)
-		})))
-	}
+	mux.Handle("POST /account/password", auth.Require(http.HandlerFunc(a.changePassword)))
+	mux.Handle("POST /account/sessions/end", auth.Require(http.HandlerFunc(a.endSession)))
+	mux.Handle("POST /account/sessions/end-others", auth.Require(http.HandlerFunc(a.endOthers)))
+	mux.HandleFunc("GET /reset", func(w http.ResponseWriter, _ *http.Request) { render(w, http.StatusOK, "reset", nil) })
+	mux.HandleFunc("POST /reset/request", a.resetRequest)
+	mux.HandleFunc("GET /reset/new", func(w http.ResponseWriter, r *http.Request) {
+		render(w, http.StatusOK, "newpassword", map[string]any{"Token": r.URL.Query().Get("token")})
+	})
+	mux.HandleFunc("POST /reset", a.resetPassword)
 	return securityHeaders(auth.Handler(mux)), nil
 }
 
@@ -198,10 +206,6 @@ var pages = template.Must(template.New("pages").Parse(`
 <h1>goauthgo demo</h1>
 {{if .Signed}}<p>Signed in. <a href="/account">Your account</a></p>
 {{else}}<p>Not signed in. <a href="/login">Sign in</a></p>{{end}}
-<p>Not built yet:</p>
-<ul>
-{{range .Pending}}<li><code>{{.Pattern}}</code>: stage {{.Stage}}</li>
-{{end}}</ul>
 </body>
 </html>{{end}}
 
@@ -220,6 +224,7 @@ var pages = template.Must(template.New("pages").Parse(`
 <p><label>Code (only with a second factor) <input type="text" name="code" autocomplete="one-time-code" inputmode="numeric"></label></p>
 <p><button type="submit">Sign in</button></p>
 </form>
+<p><a href="/reset">Forgot the password?</a></p>
 </body>
 </html>{{end}}
 
@@ -243,10 +248,50 @@ var pages = template.Must(template.New("pages").Parse(`
 {{if .TOTP.Enabled}}<p><label>Code <input type="text" name="code" autocomplete="one-time-code"></label></p>{{end}}
 <p><button type="submit" formaction="/account/reauth">Confirm</button> <button type="submit" formaction="/sign">Sign the sample record</button></p>
 </form>
+<h2>Change the password</h2>
+<form method="post" action="/account/password">
+<input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+<p><label>Current password <input type="password" name="current" autocomplete="current-password" required></label></p>
+<p><label>New password (at least 15 characters, or 8 with a second factor) <input type="password" name="next" autocomplete="new-password" required></label></p>
+<p><button type="submit">Change the password</button></p>
+</form>
+<h2>Sessions</h2>
+<ul>
+{{range .Sessions}}<li>signed in at {{.Since}} from {{.Address}}, last seen at {{.Seen}}{{if .Current}} (this session){{else}}
+<form method="post" action="/account/sessions/end"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><input type="hidden" name="id" value="{{.ID}}"><button type="submit">End</button></form>{{end}}</li>
+{{end}}</ul>
+<form method="post" action="/account/sessions/end-others"><input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><button type="submit">End all other sessions</button></form>
 <form method="post" action="/logout">
 <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
 <button type="submit">Sign out</button>
 </form>
+</body>
+</html>{{end}}
+
+{{define "reset"}}{{template "head"}}
+<body>
+<h1>Reset the password</h1>
+{{if .Asked}}<p role="status">If the address has an account, a message with a link is on its way. The demo writes the link to its log.</p>{{end}}
+{{if .Wait}}<p role="alert">Too many requests. Try again in {{.Wait}} seconds.</p>{{end}}
+<form method="post" action="/reset/request">
+<p><label>E-mail <input type="email" name="login" autocomplete="username" required></label></p>
+<p><button type="submit">Send the link</button></p>
+</form>
+<p><a href="/login">Back to sign-in</a></p>
+</body>
+</html>{{end}}
+
+{{define "newpassword"}}{{template "head"}}
+<body>
+<h1>Set a new password</h1>
+{{if .Notice}}<p role="alert">{{.Notice}}</p>{{end}}
+{{if .Done}}<p role="status">The password is changed and every session of the account is ended. <a href="/login">Sign in</a></p>
+{{else}}<form method="post" action="/reset">
+<input type="hidden" name="token" value="{{.Token}}">
+<p><label>New password (at least 15 characters, or 8 with a second factor) <input type="password" name="next" autocomplete="new-password" required></label></p>
+<p><label>Code (only with a second factor) <input type="text" name="code" autocomplete="one-time-code"></label></p>
+<p><button type="submit">Set the password</button></p>
+</form>{{end}}
 </body>
 </html>{{end}}
 
@@ -294,15 +339,7 @@ func render(w http.ResponseWriter, status int, name string, data any) {
 }
 
 func (a *app) home(w http.ResponseWriter, r *http.Request) {
-	type row struct {
-		Pattern string
-		Stage   int
-	}
-	var rows []row
-	for _, p := range pendingRoutes {
-		rows = append(rows, row{p.pattern, p.stage})
-	}
-	render(w, http.StatusOK, "home", map[string]any{"Signed": httpauth.Session(r) != nil, "Pending": rows})
+	render(w, http.StatusOK, "home", map[string]any{"Signed": httpauth.Session(r) != nil})
 }
 
 func (a *app) script(w http.ResponseWriter, _ *http.Request) {
@@ -376,14 +413,32 @@ func (a *app) accountPage(w http.ResponseWriter, r *http.Request, status int, no
 		http.Error(w, "the account could not be read", http.StatusServiceUnavailable)
 		return
 	}
+	list, err := a.flow.Sessions(r.Context(), s)
+	if err != nil {
+		http.Error(w, "the sessions could not be read", http.StatusServiceUnavailable)
+		return
+	}
+	type row struct {
+		ID, Since, Seen, Address string
+		Current                  bool
+	}
+	var rows []row
+	for _, o := range list {
+		rows = append(rows, row{o.ID, o.AuthenticatedAt.Format("15:04:05"), o.LastSeenAt.Format("15:04:05"), o.Address, o.ID == s.ID})
+	}
 	render(w, status, "account", map[string]any{
 		"Login": acc.Login, "Method": s.Method, "Expires": s.ExpiresAt.Format("15:04:05"),
-		"CSRFToken": s.CSRFToken, "HTMX": a.htmx != nil, "TOTP": second, "Notice": notice,
+		"CSRFToken": s.CSRFToken, "HTMX": a.htmx != nil, "TOTP": second, "Notice": notice, "Sessions": rows,
 	})
 }
 
 // notice zamienia odmowę operacji na drugim składniku na komunikat strony konta.
 func (a *app) notice(w http.ResponseWriter, r *http.Request, err error) {
+	var pe *password.Error
+	if errors.As(err, &pe) {
+		a.accountPage(w, r, http.StatusConflict, "The new password is not accepted: "+pe.Message+".")
+		return
+	}
 	var fe *flow.Error
 	if !errors.As(err, &fe) {
 		http.Error(w, "the operation failed", http.StatusInternalServerError)
@@ -465,4 +520,72 @@ func (a *app) sign(w http.ResponseWriter, r *http.Request) {
 // ping to jedyna operacja HTMX: fragment HTML z licznikiem.
 func (a *app) ping(w http.ResponseWriter, _ *http.Request) {
 	render(w, http.StatusOK, "pong", map[string]any{"N": a.pings.Add(1), "At": time.Now().Format("15:04:05")})
+}
+
+// changePassword zmienia hasło po podaniu bieżącego; odmowę polityki haseł pokazuje słowami biblioteki.
+func (a *app) changePassword(w http.ResponseWriter, r *http.Request) {
+	if err := a.flow.ChangePassword(r.Context(), httpauth.Session(r), r.PostFormValue("current"), r.PostFormValue("next")); err != nil {
+		a.notice(w, r, err)
+		return
+	}
+	a.accountPage(w, r, http.StatusOK, "The password is changed.")
+}
+
+func (a *app) endSession(w http.ResponseWriter, r *http.Request) {
+	if _, err := a.flow.EndSession(r.Context(), httpauth.Session(r), r.PostFormValue("id")); err != nil {
+		a.notice(w, r, err)
+		return
+	}
+	http.Redirect(w, r, "/account", http.StatusSeeOther)
+}
+
+func (a *app) endOthers(w http.ResponseWriter, r *http.Request) {
+	if _, err := a.flow.EndOtherSessions(r.Context(), httpauth.Session(r)); err != nil {
+		a.notice(w, r, err)
+		return
+	}
+	http.Redirect(w, r, "/account", http.StatusSeeOther)
+}
+
+// resetRequest przyjmuje prośbę o reset; odpowiedź jest ta sama dla adresu z kontem i bez konta.
+func (a *app) resetRequest(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
+	err := a.flow.RequestReset(r.Context(), r, r.PostFormValue("login"))
+	var fe *flow.Error
+	switch {
+	case err == nil:
+		render(w, http.StatusOK, "reset", map[string]any{"Asked": true})
+	case errors.As(err, &fe) && fe.Code == flow.CodeWait:
+		seconds := int(fe.RetryAfter/time.Second) + 1
+		w.Header().Set("Retry-After", strconv.Itoa(seconds))
+		render(w, http.StatusTooManyRequests, "reset", map[string]any{"Wait": seconds})
+	default:
+		http.Error(w, "the request could not be taken", http.StatusServiceUnavailable)
+	}
+}
+
+// resetPassword ustawia nowe hasło tokenem z odnośnika.
+func (a *app) resetPassword(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
+	token := r.PostFormValue("token")
+	err := a.flow.ResetPassword(r.Context(), r, token, r.PostFormValue("next"), r.PostFormValue("code"))
+	if err == nil {
+		render(w, http.StatusOK, "newpassword", map[string]any{"Done": true})
+		return
+	}
+	notice := "The link does not work any more. Ask for a new one."
+	var fe *flow.Error
+	var pe *password.Error
+	switch {
+	case errors.As(err, &pe):
+		notice = "The new password is not accepted: " + pe.Message + "."
+	case !errors.As(err, &fe):
+	case fe.Code == flow.CodeSecondFactor || fe.Code == flow.CodeCodeFailed:
+		notice = "This account has a second factor: type the code from your authenticator application or a backup code."
+	case fe.Code == flow.CodeWait || fe.Code == flow.CodeLocked:
+		notice = "Too many failed attempts. Wait a moment."
+	case fe.Code == flow.CodeBusy || fe.Code == flow.CodeUnavailable:
+		notice = "The server is busy. Try again in a moment."
+	}
+	render(w, http.StatusConflict, "newpassword", map[string]any{"Token": token, "Notice": notice})
 }

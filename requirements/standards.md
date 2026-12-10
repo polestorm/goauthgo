@@ -1,14 +1,14 @@
 # Normy: śledzalność (K1)
 
-Status: szkic
+Status: przyjęte
 
 Mapa punktów norm objętych kryterium K1 (ADR 0001) na wymagania biblioteki i obowiązki wywołującego (`CR-nnn`,
 `docs/caller-responsibilities.md`). Wiersz z samymi `CR` oznacza punkt w całości po stronie wywołującego. Kolumna
 „Treść” jest naszym skrótem po polsku, nie cytatem. Spójność pilnuje `TestStandardsCoverage`
 (`internal/project/standards_test.go`).
 
-Mapa jest szkicem: wskazane wymagania są szkicami bez testów. Status zmieni się na „przyjęte”, gdy wszystkie wskazane
-wymagania będą przyjęte; każdy etap zaczyna od przeglądu swoich wierszy z tekstem normy w ręku.
+Mapa jest przyjęta od etapu 9 (2026-12-10): każde wskazane wymaganie jest przyjęte i ma test. Odstępstwa od norm są
+w sekcji „Uwagi do przeglądu” i w ADR 0003 i 0007.
 
 ## Wersje i zakres
 

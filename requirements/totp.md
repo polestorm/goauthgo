@@ -18,10 +18,10 @@ mówiły szkice `MFA-005` i `MFA-007`, należą do `EVT` (etap 7).
 | MFA-008 | Sekret TOTP trafia do magazynu przez parę funkcji wywołującego (`Seal`, `Open`), która pozwala go zaszyfrować kluczem spoza bazy; biblioteka zwraca sekret tylko raz, przy zapisie generatora, i nie umieszcza go w błędach. |
 | MFA-009 | Logowanie na konto z potwierdzonym generatorem wymaga hasła i kodu (jednorazowego albo zapasowego) w jednym wywołaniu; sesja powstaje dopiero po obu i zapisuje sposób `password+totp` albo `password+backup`. Przy złym haśle kod nie jest sprawdzany ani zużywany. |
 
-Status: szkic
+Status: przyjęte
 
-Szkic z etapu 0 (2026-11-30); należy do etapu 7 (konta i ich polityki).
+Przyjęte w etapie 9 (2026-12-10).
 
 | Id | Wymaganie |
 |---|---|
-| MFA-010 | Polityka „drugi składnik wymagany” jest opcją: konto bez TOTP po zalogowaniu hasłem może wtedy tylko zapisać TOTP. |
+| MFA-010 | Polityka „drugi składnik wymagany” jest opcją (`flow.Config.RequireSecondFactor`): konto bez generatora loguje się hasłem, ale jego sesja może tylko zapisać i potwierdzić generator, uwierzytelnić się ponownie i wylogować; pozostałe operacje odmawiają stałym kodem, a aplikacja rozpoznaje taką sesję przez `EnrollmentRequired`. Właściciel nie może wtedy wyłączyć generatora; administrator może go usunąć. |

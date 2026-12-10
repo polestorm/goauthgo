@@ -41,6 +41,10 @@ const (
 
 	CodeReauthEnded Code = "reauth-session-ended"
 
+	CodeSessionLimit Code = "login-session-limit"
+
+	CodeEnrollRequired Code = "second-factor-enrollment-required"
+
 	CodeMethod Code = "flow-method"
 
 	CodeInvalid Code = "flow-invalid"
@@ -94,6 +98,8 @@ type Config struct {
 	Now func() time.Time
 
 	Factors store.Factors
+
+	RequireSecondFactor bool
 
 	Issuer string
 
@@ -183,6 +189,14 @@ func New(ctx context.Context, c Config) (*Flow, error)
 
 func SessionExpired(sink event.Sink, now func() time.Time) func(ctx context.Context, s *session.Session, limit string) error
 
+func (Credentials) GoString() string
+
+func (Credentials) String() string
+
+func (Enrollment) GoString() string
+
+func (Enrollment) String() string
+
 func (e *Error) Error() string
 
 func (e *Error) Unwrap() error
@@ -203,7 +217,11 @@ func (f *Flow) DisableTOTP(ctx context.Context, s *session.Session) error
 
 func (f *Flow) EndOtherSessions(ctx context.Context, s *session.Session) (int, error)
 
+func (f *Flow) EndSession(ctx context.Context, s *session.Session, id string) (bool, error)
+
 func (f *Flow) EnrollTOTP(ctx context.Context, s *session.Session) (*Enrollment, error)
+
+func (f *Flow) EnrollmentRequired(s *session.Session) bool
 
 func (f *Flow) IssueReset(ctx context.Context, actor, accountID string) (ResetMessage, error)
 
@@ -227,6 +245,12 @@ func (f *Flow) ResetPassword(ctx context.Context, r *http.Request, token, next, 
 
 func (f *Flow) SecondFactorOf(ctx context.Context, accountID string) (SecondFactor, error)
 
+func (f *Flow) Sessions(ctx context.Context, s *session.Session) ([]*session.Session, error)
+
 func (f *Flow) SetAccountState(ctx context.Context, actor, accountID string, state store.AccountState) error
 
 func (f *Flow) Unlock(ctx context.Context, actor, accountID, factor string) error
+
+func (ResetMessage) GoString() string
+
+func (ResetMessage) String() string

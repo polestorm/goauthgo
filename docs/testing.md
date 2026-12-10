@@ -7,14 +7,15 @@
 | normy | `requirements/standards.md`, `docs/caller-responsibilities.md`, `TestStandardsCoverage` | ASVS L2, NIST SP 800-63B-4, Part 11 §11.300: wymaganie z testem albo obowiązek wywołującego (K1) |
 | wektory | `testdata/fetched/`, `TestVectors` | RFC 9106, 7693, 4226, 6238; hasze `gopasshashgo` (K2) |
 | porównanie | `tools/compare` (`x/crypto` jako czarna skrzynka) | Argon2id na losowych wejściach (K2) |
-| ataki | `TestAttackCatalog` | K3 |
-| skan | `tools/zap` (OWASP ZAP w kontenerze, czarna skrzynka) | `cmd/demo` bez ostrzeżeń wysokich i średnich (K3) |
+| ataki | `TestAttackCatalog` w `internal/attack`, opis w `docs/attacks.md` | K3: 13 scenariuszy przez HTTP na całym stosie, z zegarem pod kontrolą testu |
+| skan | OWASP ZAP (czarna skrzynka); narzędzia jeszcze nie ma, pytanie otwarte 15 | `cmd/demo` bez ostrzeżeń wysokich i średnich (K3) |
 | wymagania | `TestRequirementsCovered`, `TestAPISnapshot` | K4 |
 | magazyn | `storetest`, `tools/pgtest` | kontrakt magazynu w pamięci i na PostgreSQL 16–18 (ADR 0005) |
 | odporność | `FuzzParse*`, `tools/fuzz`, `docs/fuzzing.md` | K5 (na stacji M5 Pro, M6 albo Synology, według reguł rodziny) |
-| sekrety | `TestSecretsNeverLeak`, `TestNoIOImports` | K6 |
-| e2e | `cmd/demo` + przeglądarka bezgłowa w osobnym module | K8 |
-| wydajność | `tools/bench` | K7 |
+| sekrety | `TestSecretsNeverLeak`, `TestStoreHoldsNoSecrets`, `TestNoIOImports`, `TestConstantTimeComparisons`, `TestClockComesFromConfig`, `TestRandomnessIsCryptographic` | K6 |
+| e2e | testy HTTP `cmd/demo` (bez przeglądarki) i ręczny przebieg w Chrome; automatu z przeglądarką jeszcze nie ma, pytanie otwarte 16 | K8 |
+| dowody | `tools/evidence` | K9: wymagania i normy → testy → wynik przebiegu |
+| wydajność | `tools/bench`, wyniki w `docs/results/bench-*.txt` | K7 |
 
 ## Pomiary
 
@@ -29,17 +30,30 @@
 | 2026-12-07 | `bc40d29` + drzewo robocze etapu 6 | mapa nadal szkicem; 50 z 91 wymagań przyjętych z testami (doszły `MFA-001`–`MFA-009`, `THR-006`) | wektory RFC 4226 dodatek D (10 z 10) i RFC 6238 dodatek B (18 z 18: SHA-1, SHA-256, SHA-512) | powtórzenie kodu TOTP: odrzucone, także przy równoczesnych żądaniach (`storetest`) | etap 6; `storetest` z migracją 3 na PostgreSQL 16.9, 17.5 i 18.3 |
 | 2026-12-07 | `8d45fd0` + drzewo robocze etapu 7 | mapa nadal szkicem; 70 z 91 wymagań przyjętych z testami (doszły `EVT-001`–`EVT-005`, `ACC-001`–`ACC-006`, `RST-001`–`RST-006`, `PWD-009`, `PWD-010`, `SES-011`) | bez zmian | ponowne użycie tokenu resetu: odrzucone, także przy równoczesnych żądaniach (`storetest`); kradzież ciasteczka po resecie: sesje konta zakończone | etap 7; `storetest` z migracją 4 na PostgreSQL 16.9, 17.5 i 18.3 |
 | 2026-12-08 | `8d45fd0` + drzewo robocze etapów 7 i 8 | mapa nadal szkicem; 76 z 91 wymagań przyjętych z testami (doszły `REA-001`–`REA-005`, `SES-012`) | bez zmian | zgadywanie hasła w przejętej sesji: pięć nieudanych prób ponownego uwierzytelnienia kończy sesję, liczniki logowania właściciela bez zmian; podpis w cudzej sesji: adapter odrzuca żądanie, którego sesja nie jest sesją żądania | etap 8; podpis `gosigngo` (`3834ffd`) przez `adapters/gosigngo` w teście modułu adaptera |
+| 2026-12-10 | `878de5a` + drzewo robocze etapu 9 | mapa norm przyjęta: 114 wierszy dla 108 punktów K1, 92 z wymaganiem biblioteki, 22 po stronie wywołującego; 91 z 92 wymagań przyjętych z testami (szkic: `PWD-014`) | bez zmian w Argon2id | `TestAttackCatalog`: 13 scenariuszy, wszystkie przechodzą (zgadywanie hasła przez dobę: najwyżej 40 z 86 400 prób dociera do skrótu; blokada dokładnie po 100; credential stuffing: najwyżej 30 z 3600 par na godzinę z jednego adresu; zgadywanie kodu: najwyżej 20 na godzinę); skanu ZAP nie było | etap 9; `go test ./...`, `go test ./internal/attack -v`, `go -C tools/evidence run . -root ../.. -postgres` |
 
 Czas Argon2id wobec `x/crypto` (ten sam przebieg, mediana z 5, darwin/arm64): własna implementacja jest wolniejsza
 o 7–21 % zależnie od parametrów (np. m=64 MiB, t=3, p=4: 51,9 ms wobec 47,9 ms). To pomiar orientacyjny z maszyny,
-na której pracowały inne procesy; kryterium K7 mierzy `tools/bench` w etapie 9, także na linux/amd64.
+na której pracowały inne procesy; kryterium K7 mierzy `tools/bench`.
+
+K7, pomiar z 2026-12-10 (`go -C tools/bench run .`, drzewo robocze etapu 9 na commicie `878de5a`, surowy wynik
+w `docs/results/bench-2026-12-10.txt`). Parametry domyślne Argon2id (64 MiB, 3 przebiegi, 4 pasma): mediana
+jednego haszowania 29,8 ms na Apple M4 (darwin/arm64, 10 rdzeni, 15 pomiarów) i 160,7 ms na Synology DS224+
+(linux/amd64, Celeron J4125, 4 rdzenie, 7 pomiarów); pamięć 64 MiB na haszowanie. Gdy naraz biegnie tyle haszowań,
+ile jest rdzeni, wszystkie kończą się po 222 ms (M4, 10 naraz) i 614 ms (Celeron, 4 naraz). Parametry zostają:
+to druga opcja RFC 9106, a na najsłabszej z mierzonych maszyn logowanie kosztuje 0,16 s. Żądanie z ważną sesją
+bez czasu magazynu: 0,9 µs (M4) i 9,5–9,9 µs (Celeron), wobec granicy 50 µs. To pomiary z jednego przebiegu na
+maszynach, które nie są serwerami produkcyjnymi; aplikacja powinna powtórzyć pomiar u siebie.
 
 ## Jak uruchomić
 
 ```sh
 go -C tools/fetch run . -root ../..     # dane testowe (RFC, wykaz ASVS); bez nich TestStandardsCoverage kończy się błędem
 gofmt -l . && go vet ./... && go test ./...
-for tool in fetch fuzz compare pwlist; do go -C tools/$tool vet ./... && go -C tools/$tool test ./...; done
+for tool in fetch fuzz compare pwlist bench evidence; do go -C tools/$tool vet ./... && go -C tools/$tool test ./...; done
+go test ./internal/attack -v            # katalog ataków K3
+go -C tools/bench run .                 # K7: Argon2id i żądanie z sesją; wynik zapisujemy w docs/results/
+go -C tools/evidence run . -root ../.. -postgres -out ../../out/evidence/evidence.md   # K9: pakiet dowodów
 go -C tools/pgtest test ./...          # sqlstore na PostgreSQL 18 pobranym do out/pgtest (GOAUTHGO_PG_VERSION=16|17|18;
                                        # GOAUTHGO_PG_DSN=postgres://… używa istniejącej bazy i kasuje w niej tabele goauthgo_*)
 go -C tools/compare run . -n 100000    # pełne porównanie z x/crypto (K2), ok. pół minuty

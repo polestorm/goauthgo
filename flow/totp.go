@@ -302,6 +302,9 @@ func (f *Flow) DisableTOTP(ctx context.Context, s *session.Session) error {
 	if err := f.recent(s); err != nil {
 		return err
 	}
+	if f.second {
+		return fail(CodeNotAllowed, "the application requires a second factor")
+	}
 	if err := f.removeTOTP(ctx, s.AccountID); err != nil {
 		return err
 	}

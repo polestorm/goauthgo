@@ -728,3 +728,109 @@ func TestRevokeAndContext(t *testing.T) {
 		t.Errorf("a revoked session: %s", code)
 	}
 }
+
+// Konto widzi swoje żywe sesje i kończy wybraną po identyfikatorze; cudzych sesji nie widzi i nie kończy.
+// REQ: SES-007
+func TestListAndEndByID(t *testing.T) {
+	f := setup(t, Config{})
+	first := f.start("account-1")
+	f.clock.advance(time.Minute)
+	second := f.start("account-1")
+	other := f.start("account-2")
+	s, _ := f.load(second)
+	list, err := f.m.List(ctx, s)
+	if err != nil || len(list) != 2 || list[1].ID != s.ID || list[0].ID == s.ID || list[0].CSRFToken != "" {
+		t.Fatalf("list: %+v, %v", list, err)
+	}
+	if list[0].Address != "192.0.2.7" || !list[0].AuthenticatedAt.Before(list[1].AuthenticatedAt) || list[0].ExpiresAt.IsZero() {
+		t.Errorf("a listed session lacks its details: %+v", list[0])
+	}
+	// sesja z listy nie nadaje się do operacji na magazynie
+	if err := f.m.Revoke(ctx, list[0]); err != nil {
+		t.Fatal(err)
+	}
+	if _, code := f.load(first); code != "" {
+		t.Fatalf("a listed session was usable as a loaded one: %s", code)
+	}
+	theirs, _ := f.load(other)
+	if ok, err := f.m.EndByID(ctx, s, theirs.ID); ok || err != nil {
+		t.Errorf("ended a session of another account: %v, %v", ok, err)
+	}
+	if ok, err := f.m.EndByID(ctx, s, list[0].ID); !ok || err != nil {
+		t.Fatalf("EndByID: %v, %v", ok, err)
+	}
+	if _, code := f.load(first); code != CodeNone {
+		t.Errorf("the ended session still works: %s", code)
+	}
+	if ok, _ := f.m.EndByID(ctx, s, list[0].ID); ok {
+		t.Error("ended the same session twice")
+	}
+	// sesja po limicie bezczynności znika z listy, choć magazyn jeszcze ją ma
+	third := f.start("account-1")
+	f.clock.advance(20 * time.Minute)
+	s, _ = f.load(second)
+	f.clock.advance(15 * time.Minute)
+	s, _ = f.load(second)
+	if list, _ = f.m.List(ctx, s); len(list) != 1 || list[0].ID != s.ID {
+		t.Errorf("an expired session is listed: %+v", list)
+	}
+	_ = third
+}
+
+// Limit równoległych sesji konta: domyślnie brak; po osiągnięciu kończona jest sesja o najstarszym
+// uwierzytelnieniu albo logowanie jest odrzucane.
+// REQ: SES-010
+func TestSessionLimit(t *testing.T) {
+	f := setup(t, Config{})
+	for range 5 {
+		f.start("account-1")
+	}
+	if list, _ := f.mem.AccountSessions(ctx, "account-1"); len(list) != 5 {
+		t.Fatalf("without a limit: %d sessions", len(list))
+	}
+
+	f = setup(t, Config{MaxPerAccount: 2})
+	a := f.start("account-1")
+	f.clock.advance(time.Second)
+	b := f.start("account-1")
+	f.clock.advance(time.Second)
+	c := f.start("account-1")
+	if _, code := f.load(a); code != CodeNone {
+		t.Errorf("the oldest session survived the limit: %s", code)
+	}
+	for _, k := range []*http.Cookie{b, c} {
+		if _, code := f.load(k); code != "" {
+			t.Errorf("a newer session was ended: %s", code)
+		}
+	}
+	// ponowne logowanie w tej samej przeglądarce zastępuje jej sesję i nie kończy cudzej
+	f.clock.advance(time.Second)
+	c2 := f.start("account-1", c)
+	if _, code := f.load(b); code != "" {
+		t.Errorf("signing in again in one browser ended another session: %s", code)
+	}
+	if _, code := f.load(c2); code != "" {
+		t.Error(code)
+	}
+	// limit jest na konto
+	f.start("account-2")
+	if _, code := f.load(b); code != "" {
+		t.Error("the limit counted the sessions of another account")
+	}
+
+	f = setup(t, Config{MaxPerAccount: 1, RefuseOverLimit: true})
+	a = f.start("account-1")
+	w := httptest.NewRecorder()
+	if s, err := f.m.Start(ctx, w, request(), Start{AccountID: "account-1", Method: "password"}); s != nil || codeOf(err) != CodeLimit || len(w.Result().Cookies()) != 0 {
+		t.Fatalf("a sign-in over the limit: %v, %v", s, err)
+	}
+	if _, code := f.load(a); code != "" {
+		t.Errorf("the refusal ended the existing session: %s", code)
+	}
+	// wygasła sesja nie zajmuje miejsca
+	f.clock.advance(31 * time.Minute)
+	f.start("account-1")
+	if _, err := New(Config{Store: f.mem, MaxPerAccount: -1}); codeOf(err) != CodeInvalid {
+		t.Errorf("a negative limit: %v", err)
+	}
+}

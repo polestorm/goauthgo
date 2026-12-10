@@ -19,11 +19,10 @@ Przyjęte w etapie 6 (2026-12-07), z drugim składnikiem.
 |---|---|
 | THR-006 | Błędne kody jednorazowe i błędne kody zapasowe są liczone tym samym mechanizmem co hasła, osobnymi licznikami na konto (`totp`, `backup`) i na adres: opóźnienia, blokada po limicie, zerowanie po sukcesie. Blokada kodu jednorazowego nie blokuje kodów zapasowych ani hasła. Tokeny resetu i ponowne uwierzytelnienie dostaną swoje liczniki w etapach 7 i 8 (`RST`, `REA`). |
 
-Status: szkic
+Status: przyjęte
 
-Szkic z etapu 0 (2026-11-30); `THR-007` należy do przeglądu dokumentacji w etapie 9.
-Prośba o reset hasła z `THR-005` w pierwotnym brzmieniu należy do `RST` (etap 7).
+Przyjęte w etapie 9 (2026-12-10); test sprawdza, że `docs/throttling.md` opisuje każdy licznik i każdą wartość domyślną z kodu.
 
 | Id | Wymaganie |
 |---|---|
-| THR-007 | Dokumentacja opisuje każdy mechanizm ograniczania prób, jego parametry, wartości domyślne i sposób ochrony przed złośliwym blokowaniem kont. |
+| THR-007 | Dokumentacja (`docs/throttling.md`) opisuje każdy mechanizm ograniczania prób, jego parametry, wartości domyślne i sposób ochrony przed złośliwym blokowaniem kont. |

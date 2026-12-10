@@ -60,10 +60,12 @@ const (
 	// ReauthSucceeded: the owner of a session proved their identity again, to renew the session or to sign.
 	// Method says what was checked; Detail is "session-renewed" or "confirmed".
 	ReauthSucceeded Code = "reauth-succeeded"
-	// ReauthFailed: a re-authentication was refused. Reason is the code of the refusal; Detail is
-	// "session-ended" when the session was ended after too many failures.
+	// ReauthFailed: a re-authentication was refused, or a change of the password was refused because the current
+	// password was wrong. Reason is the code of the refusal; Detail is "session-ended" when the failure ended the
+	// session and "password-change" for a refused change of the password.
 	ReauthFailed Code = "reauth-failed"
-	// SessionsEnded: the owner ended the other sessions of the account. SessionID is the session that stays.
+	// SessionsEnded: the owner ended the other sessions of the account, or one of them (Detail is then "one").
+	// SessionID is the session that stays.
 	SessionsEnded Code = "sessions-ended"
 	// SessionExpired: a request arrived with a session that had passed a time limit. Detail is "idle" or
 	// "absolute".

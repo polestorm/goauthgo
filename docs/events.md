@@ -31,8 +31,8 @@ The test `TestCatalog` of the package `event` keeps this table equal to the code
 | `login-changed` | `event.LoginChanged` | The login of the account changed. | `OldLogin`, `NewLogin`, `SessionID` | yes, both logins |
 | `login-reassigned` | `event.LoginReassigned` | An administrator gave the login of a closed account to another account. | `Actor`, `OtherAccountID` (the closed account), `OldLogin`, `NewLogin` | yes, both logins |
 | `reauth-succeeded` | `event.ReauthSucceeded` | The owner of a session proved their identity again. | `Method`, `SessionID`, `Detail` (`session-renewed` after `Reauthenticate`, `confirmed` after `ConfirmIdentity`), `Address` for `session-renewed` | no |
-| `reauth-failed` | `event.ReauthFailed` | A re-authentication was refused. | `Reason` (such as `login-failed`, `login-code-failed`, `login-wait`, `reauth-session-ended`), `SessionID`, `Detail` (`session-ended` when the session was ended) | no |
-| `sessions-ended` | `event.SessionsEnded` | The owner ended the other sessions of the account. | `SessionID` (the session that stays) | no |
+| `reauth-failed` | `event.ReauthFailed` | A re-authentication was refused, or a change of the password was refused because the current password was wrong. | `Reason` (such as `login-failed`, `login-code-failed`, `login-wait`, `reauth-session-ended`), `SessionID`, `Detail` (`session-ended` when the session was ended, `password-change` for a refused change of the password) | no |
+| `sessions-ended` | `event.SessionsEnded` | The owner ended the other sessions of the account, or one of them. | `SessionID` (the session that stays), `Detail` (`one` when a single session was ended) | no |
 | `session-expired` | `event.SessionExpired` | A request arrived with a session that had passed a time limit. | `SessionID`, `Detail` (`idle` or `absolute`) | no |
 
 The expiry of a session is reported by the session manager, not by `flow`: give `session.Config.Expired` the

@@ -36,12 +36,19 @@ Przyjęte w etapie 7 (2026-12-07), z operacjami na koncie.
 | PWD-009 | Hasło nie wygasa z upływem czasu (biblioteka nie ma takiej opcji; pytanie otwarte 6). Administrator może oznaczyć konto „wymagana zmiana hasła” (dowód kompromitacji), co kończy jego sesje; takie konto nie dostaje sesji, dopóki w jednej operacji nie poda poprawnych danych logowania i nowego hasła, innego niż dotychczasowe i zgodnego z polityką. |
 | PWD-010 | Zmiana hasła wymaga podania hasła bieżącego, sprawdzanego z tymi samymi limitami prób co przy logowaniu, i nowego, zgodnego z polityką (słowa konta: login i jego część przed `@`); zgłasza zdarzenie z powiadomieniem właściciela. |
 
-Status: szkic
+Status: przyjęte
 
-Szkic z etapu 0 (2026-11-30); pozostałe wymagania należą do etapów 3, 7 i 9 (konto, przepływy, kalibracja).
+Przyjęte w etapie 9 (2026-12-10).
 
 | Id | Wymaganie |
 |---|---|
-| PWD-012 | Domyślne parametry Argon2id są skalibrowane i zapisane z pomiarem czasu i pamięci (`tools/bench`, `docs/results/`). |
+| PWD-012 | Domyślne parametry Argon2id to druga opcja zalecana w RFC 9106 pkt 4 (64 MiB, 3 przebiegi, 4 pasma); wybór jest poparty pomiarem czasu i pamięci kandydatów narzędziem `tools/bench`, zapisanym w `docs/results/` (darwin/arm64 i linux/amd64). |
 | PWD-013 | Biblioteka nie ma podpowiedzi do hasła ani pytań bezpieczeństwa: w API i w magazynie nie ma na nie pola. |
+
+Status: szkic
+
+Szkic z etapu 0 (2026-11-30); pytanie otwarte 14, czy historia haseł wchodzi do wersji 1.
+
+| Id | Wymaganie |
+|---|---|
 | PWD-014 | Historia haseł (zakaz powtórzenia ostatnich N) jest opcją domyślnie wyłączoną; przechowuje tylko skróty. |

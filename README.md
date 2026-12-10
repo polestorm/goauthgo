@@ -4,15 +4,16 @@ Authentication for server-rendered Go web applications with local accounts: pass
 CSRF protection, throttling and lockout, TOTP, password reset and re-authentication before an electronic signature.
 Written from NIST SP 800-63B, the OWASP ASVS and the RFCs. No cgo, no dependencies outside the Go standard library.
 
-**Status: stage 8 of 9 done (2026-12-08). The package `password` hashes and verifies passwords with Argon2id,
+**Status: stage 9 of 9 in progress (2026-12-10). The package `password` hashes and verifies passwords with Argon2id,
 checks new passwords against a policy and a list of common passwords, and limits concurrent hashing. The package
 `session` issues and checks session cookies, `sqlstore` keeps accounts and sessions in PostgreSQL, and `csrf`
 with the middleware `httpauth` refuse forged requests and guard the pages of signed-in users, also for HTMX.
 `throttle` limits failed attempts, `totp` implements one-time codes, and `flow` ties the parts into sign-in
 with an optional second factor, account management, password change, password reset and re-authentication
-before a signature, reporting every outcome as a security event. The hardening stage is not done yet.** Do not
-use it in production: the Argon2id parameters are not calibrated and the attack catalogue, the scan
-and the long fuzzing campaigns of the last stage have not been run.
+before a signature, reporting every outcome as a security event. The hardening stage has its
+[attack catalogue](docs/attacks.md), the measurements and the evidence tool; it is not finished.** Do not use it
+in production yet: the scan of the demo application with OWASP ZAP and an automated browser test have not been
+run, one parser has not had its full fuzzing campaign since its last fix, and nothing is released.
 
 ```go
 hasher, err := password.NewHasher(password.Config{}) // one per application; limits concurrent hashing
@@ -125,19 +126,45 @@ Failed attempts are counted on the session, apart from sign-in, and the fifth in
 limits: a one-time code used to sign in cannot be used again to sign within the same 30 seconds; the adapter
 module is not tested in CI while gosigngo is private.
 
+A user sees the sessions of the account and ends any of them; the application may limit their number and may
+require the second factor:
+
+```go
+list, err := f.Sessions(ctx, s)             // sign-in time, last activity, address; list[i].ID == s.ID is this one
+ended, err := f.EndSession(ctx, s, id)      // needs a recent authentication
+sessions, err := session.New(session.Config{Store: st, MaxPerAccount: 3}) // the oldest one ends at the fourth sign-in
+f, err := flow.New(ctx, flow.Config{RequireSecondFactor: true /* ... */})
+if f.EnrollmentRequired(s) { /* show only the page that sets up the authenticator application */ }
+```
+
+With `RequireSecondFactor` an account without a generator still signs in with its password, but its session can
+only set one up. Known limits: the application itself must keep such a session away from its other pages; two
+sign-ins of one account at the same moment may leave it one session over the limit.
+
+How failed attempts are limited, with every default, is in [docs/throttling.md](docs/throttling.md). The
+[attack catalogue](docs/attacks.md) lists thirteen attacks that a test runs over HTTP against the whole stack: in
+it, of 86,400 password guesses on one account in 24 hours at most 40 reach the hash, and of 3,600 leaked pairs
+tried from one address in an hour at most 30.
+
 Argon2id and BLAKE2b are written in this module from RFC 9106 and RFC 7693. They pass every test vector of both
 documents, and Argon2id gives the same output as `golang.org/x/crypto/argon2` v0.59.0 on 100,000 random inputs
 ([raw result](docs/results/compare-2026-12-01.txt), [how it was measured](docs/testing.md)). In that run our
-implementation was 7 to 21 % slower than `x/crypto` on darwin/arm64; there is no measurement on amd64 yet.
+implementation was 7 to 21 % slower than `x/crypto` on darwin/arm64. With the default parameters (64 MiB, 3
+passes, 4 lanes) one hash took a median of 29.8 ms on an Apple M4 and 160.7 ms on a four-core Celeron J4125
+(linux/amd64), and a request with a valid session cost 0.9 µs and 9.5 µs of library time
+([raw result](docs/results/bench-2026-12-10.txt), one run on each machine, 2026-12-10). Measure on your own
+server with `go -C tools/bench run .`.
 
 - what we build and how we will know it is done: [docs/adr/0001-scope-and-acceptance.md](docs/adr/0001-scope-and-acceptance.md)
 - the stages: [docs/roadmap.md](docs/roadmap.md)
 - how it is put together: [docs/design.md](docs/design.md)
 - what we may read and what we may not: [docs/provenance.md](docs/provenance.md)
 - error codes: [docs/errors.md](docs/errors.md); security events: [docs/events.md](docs/events.md)
+- limits on failed attempts: [docs/throttling.md](docs/throttling.md); attacks the tests run: [docs/attacks.md](docs/attacks.md)
 - decisions still open: [docs/adr/open-questions.md](docs/adr/open-questions.md)
-- which point of ASVS 5.0.0, NIST SP 800-63B-4, Part 11 §11.300 and Annex 11 maps to what (a draft until the code
-  exists): [requirements/standards.md](requirements/standards.md)
+- which point of ASVS 5.0.0, NIST SP 800-63B-4, Part 11 §11.300 and Annex 11 maps to what:
+  [requirements/standards.md](requirements/standards.md) (in Polish); `go -C tools/evidence run . -root ../..`
+  writes the evidence pack, every requirement and point with its tests and their result
 - what the calling application must do itself: [docs/caller-responsibilities.md](docs/caller-responsibilities.md)
 
 Known limit of version 1: passwords with TOTP are not phishing-resistant, so NIST AAL2 is not met in full without an
