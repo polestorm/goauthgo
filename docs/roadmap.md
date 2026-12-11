@@ -13,7 +13,7 @@ Szacunki z 2026-11-30, w godzinach pracy z asystentem; ADR 0001 potwierdzony prz
 | 6 | TOTP i kody zapasowe | 4–6 h | zrobiony 2026-12-07 |
 | 7 | reset hasła, operacje administratora, ponowne przypisanie adresu, zdarzenia | 4–6 h | zrobiony 2026-12-07 |
 | 8 | ponowne uwierzytelnienie i adapter `gosigngo` | 2–3 h | zrobiony 2026-12-08 |
-| 9 | utwardzanie i odbiór: katalog ataków, ZAP, fuzzing, kalibracja Argon2id, pakiet dowodów | 5–8 h | zrobiony 2026-12-10 po stronie biblioteki; zostaje odbiór w QMS (K8, u odbiorcy) i wydanie |
+| 9 | utwardzanie i odbiór: katalog ataków, ZAP, fuzzing, kalibracja Argon2id, pakiet dowodów | 5–8 h | zrobiony 2026-12-10 po stronie biblioteki; wydany jako `v0.1.0` 2026-12-11; zostaje odbiór w QMS (K8, u odbiorcy), po nim `v1.0.0` |
 | | **razem** | **42–64 h** | |
 
 ## Etap 9: co powstało (stan 2026-12-10)

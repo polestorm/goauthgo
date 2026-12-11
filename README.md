@@ -4,7 +4,7 @@ Authentication for server-rendered Go web applications with local accounts: pass
 CSRF protection, throttling and lockout, TOTP, password reset and re-authentication before an electronic signature.
 Written from NIST SP 800-63B, the OWASP ASVS and the RFCs. No cgo, no dependencies outside the Go standard library.
 
-**Status: stage 9 of 9 in progress (2026-12-10). The package `password` hashes and verifies passwords with Argon2id,
+**Status: version 0.1.0 (2026-12-11), all nine stages of the plan done on the side of the library. The package `password` hashes and verifies passwords with Argon2id,
 checks new passwords against a policy and a list of common passwords, and limits concurrent hashing. The package
 `session` issues and checks session cookies, `sqlstore` keeps accounts and sessions in PostgreSQL, and `csrf`
 with the middleware `httpauth` refuse forged requests and guard the pages of signed-in users, also for HTMX.
@@ -12,9 +12,10 @@ with the middleware `httpauth` refuse forged requests and guard the pages of sig
 with an optional second factor, account management, password change, password reset and re-authentication
 before a signature, reporting every outcome as a security event. The hardening stage has its
 [attack catalogue](docs/attacks.md), its measurements, a scan of the demo application with OWASP ZAP, a browser
-test and the evidence tool.** Do not use it in production yet: nothing is released, the first consuming
-application has not accepted it. Each of the four parsers has passed 24 core-hours of fuzzing since its last
-change ([journal](docs/fuzzing.md), in Polish).
+test and the evidence tool.** Version 0.1.0 is a first release for the consuming application to try: the first consumer
+has not accepted it yet, and 1.0.0 follows that acceptance. Each of the four parsers has passed 24 core-hours of
+fuzzing on the code of its package as released, without a finding ([journal](docs/fuzzing.md), in Polish). Release
+tags are signed.
 
 ```go
 hasher, err := password.NewHasher(password.Config{}) // one per application; limits concurrent hashing

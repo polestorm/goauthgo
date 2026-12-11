@@ -4,6 +4,27 @@ Każdy wpis: wersja, data, klasa wpływu (format danych / zachowanie / dokumenta
 
 ## Niewydane
 
+Nic.
+
+## v0.1.0 (2026-12-11)
+
+Pierwsze wydanie: etapy 0–9 planu po stronie biblioteki. Tag jest podpisany (tagi są podpisane od `v0.1.0`).
+Wersja `v1.0.0` nastąpi po odbiorze u pierwszego odbiorcy (kryterium K8). Stan kryteriów w dniu wydania:
+
+- K1, K4, K9: 91 z 91 wymagań przyjętych, mapa norm 118 wierszy, każdy z testem, który przeszedł; pakiet dowodów
+  `docs/results/evidence-v0.1.0.md` powstał na commicie przygotowania wydania, a tag wskazuje następny commit,
+  który dodaje tylko ten plik.
+- K2: wektory RFC i porównanie Argon2id z `x/crypto` na 100 000 wejść (`docs/results/compare-2026-12-01.txt`).
+- K3: `TestAttackCatalog` (13 scenariuszy) i skan OWASP ZAP 2.17.1 bez ostrzeżeń wysokich, średnich i niskich
+  (`docs/results/zap-2026-12-10.txt`).
+- K5: każdy z czterech fuzzerów ma 24 h rdzenia bez znalezisk na kodzie swojego pakietu takim jak w wydaniu
+  (`docs/fuzzing.md`); `FuzzParseCookie` powtórzony 2026-12-11 na `a7c7b64`, bo `session` zmienił się w etapie 9.
+- K6, K7: `TestSecretsNeverLeak`, `TestNoIOImports`, pomiary w `docs/results/bench-2026-12-10.txt`.
+- K8: `cmd/demo` przechodzi test w przeglądarce (`tools/e2e`); odbioru w QMS jeszcze nie było.
+
+Znane ograniczenia wersji podaje README (bez WebAuthn, bez „pieprzu”, okno TOTP ±1 okres, ADR 0003, 0007, 0010,
+0011). Wpisy niżej to historia powstawania tej wersji.
+
 - 2026-11-30: plan projektu (ADR 0001 jako propozycja), bez kodu.
 - 2026-11-30: etap 0 (dokumentacja i narzędzia, bez kodu biblioteki): manifest danych testowych i `tools/fetch`,
   mapa norm `requirements/standards.md` z testem `TestStandardsCoverage`, szkice wymagań, obowiązki wywołującego,

@@ -7,14 +7,14 @@ podpisem elektronicznym, zdarzenia bezpieczeństwa dla ścieżki audytu. Projekt
 Reguły wspólne rodziny go*go są w `~/.claude/CLAUDE.md` (sekcja „Układ repozytoriów go*go” i następne) i nie są tu
 powtarzane. Ten plik podaje to, co własne dla projektu.
 
-**Stan 2026-12-10: etapy 0–8 zrobione, etap 9 w toku (narzędzia, mapa norm, `password`, `store`, `memstore`, `sqlstore`,
+**Stan 2026-12-11: wydanie `v0.1.0` (podpisany tag); etapy 0–9 zrobione po stronie biblioteki, zostaje odbiór w QMS i po nim `v1.0.0` (narzędzia, mapa norm, `password`, `store`, `memstore`, `sqlstore`,
 `storetest`, `session`, `csrf`, `httpauth`, `throttle`, `totp`, `event`, `flow` z logowaniem, drugim składnikiem,
 kontami, zmianą i resetem hasła oraz ponownym uwierzytelnieniem, osobny moduł `adapters/gosigngo`,
 `cmd/demo`, `tools/compare`, `tools/pwlist`, `tools/pgtest`; z etapu 9: katalog ataków `internal/attack`,
 `tools/bench`, `tools/evidence`, lista i limit sesji, polityka wymaganego drugiego składnika, mapa norm przyjęta,
 91 z 91 wymagań przyjętych, skan ZAP bez ostrzeżeń wysokich i średnich, test w Chrome `tools/e2e`); kampania trzech fuzzerów na commicie `0e2f8ad`
 skończyła się na M6 bez znalezisk (`docs/fuzzing.md`); kampania na `e42c6af` (M5 Pro, 2026-12-09) dała trzy fuzzery bez znalezisk i jedno znalezisko
-`FuzzParseOTPAuth`, poprawione 2026-12-10; pełna kampania tego fuzzera na `878de5a` (M5 Pro, 2026-12-10, 24 h rdzenia) skończyła się bez znalezisk.**
+`FuzzParseOTPAuth`, poprawione 2026-12-10; pełna kampania tego fuzzera na `878de5a` (M5 Pro, 2026-12-10, 24 h rdzenia) skończyła się bez znalezisk; `FuzzParseCookie` powtórzony 2026-12-11 na `a7c7b64` bez znalezisk, bo `session` zmienił się w etapie 9. Zmiana kodu pakietu z fuzzerem zeruje jego licznik K5: przed wydaniem porównaj `git diff <commit kampanii> HEAD -- <pakiet>`.**
 ADR 0001 potwierdzony przez właściciela 2026-12-10; ADR 0003 (2026-12-01) rozstrzyga pytania 7–9, ADR 0004 pytania 5 i 12,
 ADR 0005 pytanie 2, ADR 0006 pytanie 11, ADR 0007 pytanie 13; ADR 0008 pytania 6 i 14 (bez wygasania i bez historii haseł), ADR 0009 pytania 15 i 16 (`tools/zap`, `tools/e2e`); ADR 0010 pytanie 10 (bez pieprzu); ADR 0011 pytania 3 i 4 (WebAuthn po v1, nagłówki bezpieczeństwa ustawia aplikacja, `CR-020`); pytań otwartych nie ma. Zacznij od
 `README.md`, potem `docs/adr/0001-scope-and-acceptance.md`, `docs/design.md`, `docs/roadmap.md`,
@@ -55,7 +55,7 @@ ADR 0005 pytanie 2, ADR 0006 pytanie 11, ADR 0007 pytanie 13; ADR 0008 pytania 6
 
 ## Jak pracujemy
 
-- etapy z `docs/roadmap.md`; **następny krok: zamknąć etap 9** (odbiór w QMS, pakiet dowodów na commicie wydania i wydanie); nowe operacje trafiają
+- etapy z `docs/roadmap.md`; **następny krok: odbiór w QMS (K8), potem `v1.0.0`** (pakiet dowodów na commicie przygotowania wydania, tag na commicie, który go dodaje); nowe operacje trafiają
   do `flow`, dane do `store` (ADR 0005), każda operacja zgłasza zdarzenie (`docs/events.md`); htmx 4 dziedziczy atrybuty tylko z dopiskiem `:inherited` (znalezisko etapu 4);
   każdy etap, który dodaje dane do magazynu, dodaje interfejs w `store`, przypadki w `storetest`, implementację
   w `memstore` i `sqlstore` oraz migrację (ADR 0005);
