@@ -59,6 +59,11 @@ Rozbieżności znalezione przy pisaniu mapy (2026-11-30); pytania do właścicie
    odzyskiwania (pkt 4.2.1.1); etap 6 rozstrzyga, którą rolę pełnią, bo wymagania się różnią.
 7. NIST pkt 4.6 wymaga co najmniej dwóch adresów powiadomień na konto; ADR 0001 zna jeden adres e-mail. Na razie
    po stronie wywołującego (`CR-006`).
+8. NIST pkt 3.1.1.2 zaleca (SHOULD) dodatkową operację z tajnym kluczem trzymanym poza bazą („pieprz”,
+   `STD-078`). Wersja 1 jej nie ma; odstępstwo od zalecenia zapisuje ADR 0010 (2026-12-11).
+9. Rozdział ASVS V3.4 (nagłówki bezpieczeństwa przeglądarki) jest poza zakresem K1. Cztery jego punkty
+   (`STD-115`–`STD-118`) są w mapie tylko po to, żeby obowiązek aplikacji `CR-020` miał odsyłacz do normy
+   (ADR 0011, 2026-12-11); pozostałych punktów V3.4 mapa nie obejmuje.
 
 ## Mapa
 
@@ -141,7 +146,7 @@ Rozbieżności znalezione przy pisaniu mapy (2026-11-30); pytania do właścicie
 | STD-075 | NIST 63B §3.1.1.2 [lista zakazanych] | porównanie całego hasła z listą haseł popularnych, oczekiwanych i wyciekłych; odrzucenie z podaniem przyczyny; wskazówki wyboru silnego hasła | PWD-008, CR-002 |
 | STD-076 | NIST 63B §3.1.1.2 [formularz] | menedżery haseł i autouzupełnianie dozwolone; zalecane wklejanie i podgląd hasła; hasło przesyłane kanałem chronionym | CR-001, CR-002 |
 | STD-077 | NIST 63B §3.1.1.2 [ograniczanie prób] | ograniczenie liczby nieudanych prób na koncie | THR-001 |
-| STD-078 | NIST 63B §3.1.1.2 [przechowywanie] | skrót z solą funkcją haszowania haseł; sól co najmniej 32 bity; sól i skrót zapisane dla każdego hasła; zalecany zapis schematu i kosztu; zalecana dodatkowa operacja z tajnym kluczem | PWD-001, PWD-002, PWD-003, PWD-004, PWD-015 |
+| STD-078 | NIST 63B §3.1.1.2 [przechowywanie] | skrót z solą funkcją haszowania haseł; sól co najmniej 32 bity; sól i skrót zapisane dla każdego hasła; zalecany zapis schematu i kosztu; zalecana dodatkowa operacja z tajnym kluczem (nie w wersji 1, ADR 0010) | PWD-001, PWD-002, PWD-003, PWD-004, PWD-015 |
 | STD-079 | NIST 63B §3.1.2.1 | sekrety lookup: z zatwierdzonego generatora, wydawane w sesji AAL2 kanałem chronionym, co najmniej 6 cyfr dziesiętnych | MFA-006 |
 | STD-080 | NIST 63B §3.1.2.2 | sekrety lookup: użycie jednorazowe; przechowywane jako skrót (poniżej 112 bitów: z solą, funkcją haszowania haseł); ograniczanie prób | MFA-006, THR-006 |
 | STD-081 | NIST 63B §3.1.4.1 | OTP: klucz co najmniej 112 bitów; nonce oparty na zegarze zmienia się co najmniej raz na 2 min | MFA-001, MFA-002 |
@@ -178,3 +183,7 @@ Rozbieżności znalezione przy pisaniu mapy (2026-11-30); pytania do właścicie
 | STD-112 | Aneks 11 pkt 12.2 | zakres zabezpieczeń zależny od krytyczności systemu | MFA-010, CR-009 |
 | STD-113 | Aneks 11 pkt 12.3 | nadanie, zmiana i odebranie uprawnień dostępu są rejestrowane | ACC-003, EVT-004, CR-004 |
 | STD-114 | Aneks 11 pkt 12.4 | system zapisuje tożsamość osoby wprowadzającej, zmieniającej, potwierdzającej albo usuwającej dane, z datą i czasem | ACC-001, SES-009, EVT-001, CR-004 |
+| STD-115 | ASVS V3.4.1 | nagłówek `Strict-Transport-Security` we wszystkich odpowiedziach, co najmniej rok | CR-020 |
+| STD-116 | ASVS V3.4.3 | nagłówek `Content-Security-Policy` ograniczający ładowane i wykonywane zasoby | CR-020 |
+| STD-117 | ASVS V3.4.4 | nagłówek `X-Content-Type-Options: nosniff` we wszystkich odpowiedziach | CR-020 |
+| STD-118 | ASVS V3.4.5 | polityka `Referrer-Policy` chroniąca przed wyciekiem danych w nagłówku `Referer` | CR-020 |

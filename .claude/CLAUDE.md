@@ -16,7 +16,7 @@ kontami, zmianą i resetem hasła oraz ponownym uwierzytelnieniem, osobny moduł
 skończyła się na M6 bez znalezisk (`docs/fuzzing.md`); kampania na `e42c6af` (M5 Pro, 2026-12-09) dała trzy fuzzery bez znalezisk i jedno znalezisko
 `FuzzParseOTPAuth`, poprawione 2026-12-10; pełna kampania tego fuzzera na `878de5a` (M5 Pro, 2026-12-10, 24 h rdzenia) skończyła się bez znalezisk.**
 ADR 0001 potwierdzony przez właściciela 2026-12-10; ADR 0003 (2026-12-01) rozstrzyga pytania 7–9, ADR 0004 pytania 5 i 12,
-ADR 0005 pytanie 2, ADR 0006 pytanie 11, ADR 0007 pytanie 13; ADR 0008 pytania 6 i 14 (bez wygasania i bez historii haseł), ADR 0009 pytania 15 i 16 (`tools/zap`, `tools/e2e`); otwarte zostaje pytanie 10 (pieprz). Zacznij od
+ADR 0005 pytanie 2, ADR 0006 pytanie 11, ADR 0007 pytanie 13; ADR 0008 pytania 6 i 14 (bez wygasania i bez historii haseł), ADR 0009 pytania 15 i 16 (`tools/zap`, `tools/e2e`); ADR 0010 pytanie 10 (bez pieprzu); ADR 0011 pytania 3 i 4 (WebAuthn po v1, nagłówki bezpieczeństwa ustawia aplikacja, `CR-020`); pytań otwartych nie ma. Zacznij od
 `README.md`, potem `docs/adr/0001-scope-and-acceptance.md`, `docs/design.md`, `docs/roadmap.md`,
 `docs/provenance.md` i `docs/adr/open-questions.md`.
 
@@ -55,7 +55,7 @@ ADR 0005 pytanie 2, ADR 0006 pytanie 11, ADR 0007 pytanie 13; ADR 0008 pytania 6
 
 ## Jak pracujemy
 
-- etapy z `docs/roadmap.md`; **następny krok: zamknąć etap 9** (pytanie 10, odbiór w QMS, pakiet dowodów na commicie wydania i wydanie); nowe operacje trafiają
+- etapy z `docs/roadmap.md`; **następny krok: zamknąć etap 9** (odbiór w QMS, pakiet dowodów na commicie wydania i wydanie); nowe operacje trafiają
   do `flow`, dane do `store` (ADR 0005), każda operacja zgłasza zdarzenie (`docs/events.md`); htmx 4 dziedziczy atrybuty tylko z dopiskiem `:inherited` (znalezisko etapu 4);
   każdy etap, który dodaje dane do magazynu, dodaje interfejs w `store`, przypadki w `storetest`, implementację
   w `memstore` i `sqlstore` oraz migrację (ADR 0005);

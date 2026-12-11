@@ -9,9 +9,9 @@
    Czy dostarczamy implementację SQL na `database/sql` (biblioteka standardowa; sterownik i połączenie od wywołującego)
    z migracjami dla PostgreSQL? Rekomendacja: tak, w podpakiecie `sqlstore`, testowana na PostgreSQL 16–18 w osobnym
    module testów.
-3. **WebAuthn (passkeys).** Silniejszy od TOTP, odporny na phishing; wymaga CBOR, COSE i weryfikacji poświadczeń.
+3. ~~**WebAuthn (passkeys).**~~ Rozstrzygnięte 2026-12-11: ADR 0011 pkt 1 (po wersji 1, zgodnie z rekomendacją). Silniejszy od TOTP, odporny na phishing; wymaga CBOR, COSE i weryfikacji poświadczeń.
    Rekomendacja: po v1, jako osobny etap, jeśli odbiorca poprosi.
-4. **Nagłówki bezpieczeństwa.** CSP, HSTS, `X-Content-Type-Options`, `Referrer-Policy`: czy goauthgo daje gotowy
+4. ~~**Nagłówki bezpieczeństwa.**~~ Rozstrzygnięte 2026-12-11: ADR 0011 pkt 2 (sprawa aplikacji, `CR-020`; inaczej niż rekomendacja niżej). CSP, HSTS, `X-Content-Type-Options`, `Referrer-Policy`: czy goauthgo daje gotowy
    pośrednik, czy to sprawa aplikacji? Rekomendacja: mały pośrednik z bezpiecznymi wartościami domyślnymi w osobnym
    podpakiecie, bo każda aplikacja rodziny ich potrzebuje.
 5. ~~**Lista haseł zakazanych.**~~ Rozstrzygnięte 2026-12-01: ADR 0004 pkt 2 (zgodnie z rekomendacją). Skąd i na jakiej licencji (np. listy popularnych haseł z projektów otwartych, zrzut
@@ -34,7 +34,7 @@ przeglądu”).
 9. ~~**Normalizacja hasła.**~~ Rozstrzygnięte 2026-12-01: ADR 0003 pkt 3 (bez normalizacji domyślnie). ASVS V6.2.8 każe weryfikować hasło dokładnie tak, jak otrzymano; NIST pkt 3.1.1.2 zaleca
    NFC przed haszowaniem. Hasze `gopasshashgo` liczono bez normalizacji. Rekomendacja: bez normalizacji domyślnie
    (zgodność z istniejącymi haszami i z ASVS), NFC jako opcja dla nowych instalacji.
-10. **Dodatkowa operacja z tajnym kluczem („pieprz”).** NIST pkt 3.1.1.2 zaleca ją (SHOULD); ADR 0001 jej nie
+10. ~~**Dodatkowa operacja z tajnym kluczem („pieprz”).**~~ Rozstrzygnięte 2026-12-11: ADR 0010 (poza wersją 1). NIST pkt 3.1.1.2 zaleca ją (SHOULD); ADR 0001 jej nie
     wymienia. Rekomendacja: opcja, klucz od wywołującego, poza v1, jeśli pierwszy odbiorca jej nie potrzebuje.
     Właściciel 2026-12-01: bez decyzji; nie blokuje etapów 1–3, wraca przy przeglądzie wymagań etapu 2.
 11. ~~**Plik `htmx.min.js` w `cmd/demo`.**~~ Rozstrzygnięte 2026-12-04: ADR 0006 (pobierany, zgodnie z rekomendacją). Aplikacja demonstracyjna ma działać bez sieci, więc HTMX (licencja 0BSD)

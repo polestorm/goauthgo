@@ -170,7 +170,10 @@ server with `go -C tools/bench run .`.
   writes the evidence pack, every requirement and point with its tests and their result
 - what the calling application must do itself: [docs/caller-responsibilities.md](docs/caller-responsibilities.md)
 
-Known limit of version 1: passwords with TOTP are not phishing-resistant, so NIST AAL2 is not met in full without an
-authenticator the application adds itself (ADR 0003).
+Known limits of version 1: passwords with TOTP are not phishing-resistant, so NIST AAL2 is not met in full without an
+authenticator the application adds itself (ADR 0003). Password hashes are salted Argon2id without an additional
+keyed step (a "pepper"), which NIST SP 800-63B-4 recommends but does not require
+([ADR 0010](docs/adr/0010-no-pepper.md), in Polish): whoever obtains a copy of the database can guess passwords
+offline at the speed Argon2id allows.
 
 Not in scope: authorization (who may do what), single sign-on (OIDC, SAML, LDAP), user interface templates.

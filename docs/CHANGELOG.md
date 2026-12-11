@@ -76,3 +76,7 @@ Każdy wpis: wersja, data, klasa wpływu (format danych / zachowanie / dokumenta
   (znalezisko skanu ZAP). Klasa: dokumentacja i narzędzia; kod biblioteki bez zmian.
 - 2026-12-10: ADR 0001 potwierdzony przez właściciela; wiersz kampanii `FuzzParseOTPAuth` na `878de5a` (24 h rdzenia,
   bez znalezisk) w `docs/fuzzing.md`. Klasa: dokumentacja.
+- 2026-12-11: ADR 0010 (wersja 1 bez „pieprzu”; odstępstwo od zalecenia NIST pkt 3.1.1.2 zapisane w mapie norm
+  i w README). Klasa: dokumentacja.
+- 2026-12-11: ADR 0011 (WebAuthn po wersji 1; nagłówki bezpieczeństwa ustawia aplikacja, nowy obowiązek `CR-020`).
+  Klasa: dokumentacja.
