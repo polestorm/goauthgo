@@ -10,6 +10,7 @@ Każdy wpis: wersja, data, klasa wpływu (format danych / zachowanie / dokumenta
   i dokumentacja; kod biblioteki i adaptera bez zmian.
 - 2026-12-13: README w stałym układzie rodziny, bez tabeli porównania z konkurencją (ADR 0012); nowy dziennik
   testów wydań `docs/test-log.md`. Klasa: dokumentacja.
+- 2026-12-13: repozytorium publiczne (ADR 0013). Klasa: dokumentacja.
 
 ## v0.1.0 (2026-12-11)
 

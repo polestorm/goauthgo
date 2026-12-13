@@ -70,7 +70,7 @@ ADR 0005 pytanie 2, ADR 0006 pytanie 11, ADR 0007 pytanie 13; ADR 0008 pytania 6
   (ok. 5 min; pierwszy raz pobiera ok. 340 MB do `out/zap`);
   pakiet dowodów: `go -C tools/evidence run . -root ../.. -postgres -browser -out ../../out/evidence/evidence.md`;
 - najpierw test (wektor, wymaganie ASVS, scenariusz ataku), potem kod;
-- repozytorium `github.com/polestorm/goauthgo` (prywatne, założone 2026-12-01); commit i push tylko na prośbę.
+- repozytorium `github.com/polestorm/goauthgo` (założone 2026-12-01, publiczne od 2026-12-13, ADR 0013); commit i push tylko na prośbę.
 
 Odstępstwa od układu rodziny: README bez tabeli porównania z konkurencją i bez `docs/methodology.md` (ADR 0012);
 dziennik pojedynczych przebiegów fuzzingu jest w `docs/fuzzing.md`, a dziennik wydań w `docs/test-log.md`.
