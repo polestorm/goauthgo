@@ -209,6 +209,10 @@ released, the longest run 8 hours of wall-clock time, without a finding. Every c
 corpora is in [docs/test-log.md](docs/test-log.md), the changes in [docs/CHANGELOG.md](docs/CHANGELOG.md) (in
 Polish).
 
+Please report a vulnerability privately, not in a public issue:
+[Report a vulnerability](https://github.com/polestorm/goauthgo/security/advisories/new) on the Security tab of the
+repository.
+
 ## The test corpus
 
 - **Test vectors** are cut by the tests from the texts of RFC 9106, RFC 7693, RFC 4226 and RFC 6238, so no

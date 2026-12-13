@@ -14,6 +14,7 @@ Każdy wpis: wersja, data, klasa wpływu (format danych / zachowanie / dokumenta
   przeszedł w całości: testy na ubuntu i macOS, PostgreSQL 16, 17 i 18, zadanie `browser` i krok adaptera.
   Wersje `v0.1.0` biblioteki i adaptera pobierają się przez publiczne proxy z sumami zgodnymi z pobraniem
   bezpośrednim. Klasa: dokumentacja.
+- 2026-12-13: prywatne zgłaszanie podatności włączone na GitHubie; README podaje, jak zgłosić. Klasa: dokumentacja.
 
 ## v0.1.0 (2026-12-11)
 
