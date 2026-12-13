@@ -10,7 +10,10 @@ Każdy wpis: wersja, data, klasa wpływu (format danych / zachowanie / dokumenta
   i dokumentacja; kod biblioteki i adaptera bez zmian.
 - 2026-12-13: README w stałym układzie rodziny, bez tabeli porównania z konkurencją (ADR 0012); nowy dziennik
   testów wydań `docs/test-log.md`. Klasa: dokumentacja.
-- 2026-12-13: repozytorium publiczne (ADR 0013). Klasa: dokumentacja.
+- 2026-12-13: repozytorium publiczne (ADR 0013). Pierwszy przebieg CI po upublicznieniu, na commicie `41fde3e`,
+  przeszedł w całości: testy na ubuntu i macOS, PostgreSQL 16, 17 i 18, zadanie `browser` i krok adaptera.
+  Wersje `v0.1.0` biblioteki i adaptera pobierają się przez publiczne proxy z sumami zgodnymi z pobraniem
+  bezpośrednim. Klasa: dokumentacja.
 
 ## v0.1.0 (2026-12-11)
 
