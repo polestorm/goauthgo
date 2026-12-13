@@ -103,7 +103,7 @@ func modules(root string, withPostgres, withBrowser bool) []string {
 	if withBrowser {
 		list = append(list, "tools/e2e")
 	}
-	if _, err := os.Stat(filepath.Join(root, "..", "gosigngo", "go.mod")); err == nil {
+	if _, err := os.Stat(filepath.Join(root, "adapters", "gosigngo", "go.mod")); err == nil {
 		list = append(list, "adapters/gosigngo")
 	}
 	return list

@@ -4,7 +4,12 @@ Każdy wpis: wersja, data, klasa wpływu (format danych / zachowanie / dokumenta
 
 ## Niewydane
 
-Nic.
+- 2026-12-13: moduł `adapters/gosigngo` wymaga wydanych wersji `gosigngo v0.1.0` (publiczne od 2026-12-12) i
+  `goauthgo v0.1.0` zamiast katalogów na dysku, więc buduje się u odbiorcy; w repozytorium nadal bierze bibliotekę
+  z tego samego drzewa (`replace`, którego Go u odbiorcy nie stosuje). Adapter biegnie w CI. Klasa: narzędzia
+  i dokumentacja; kod biblioteki i adaptera bez zmian.
+- 2026-12-13: README w stałym układzie rodziny, bez tabeli porównania z konkurencją (ADR 0012); nowy dziennik
+  testów wydań `docs/test-log.md`. Klasa: dokumentacja.
 
 ## v0.1.0 (2026-12-11)
 

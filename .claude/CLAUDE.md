@@ -64,13 +64,16 @@ ADR 0005 pytanie 2, ADR 0006 pytanie 11, ADR 0007 pytanie 13; ADR 0008 pytania 6
   po zmianie `store`, `sqlstore` albo `storetest`: `go -C tools/pgtest test ./...` (pobiera PostgreSQL do
   `out/pgtest`; wersja przez `GOAUTHGO_PG_VERSION=16|17|18`);
   po zmianie źródła listy haseł: `go -C tools/pwlist run . -root ../..`;
-  po zmianie `flow` albo `session`: `go -C adapters/gosigngo test ./...` (wymaga `../gosigngo` obok; nie biegnie w CI)
+  po zmianie `flow` albo `session`: `go -C adapters/gosigngo test ./...` (pobiera `gosigngo v0.1.0`; bibliotekę bierze z tego drzewa przez `replace`; po zmianie API `ceremony` w `gosigngo` podnieś wersję w `adapters/gosigngo/go.mod`)
   i `go test ./internal/attack`; po zmianie parametrów Argon2id albo pośrednika: `go -C tools/bench run .`;
   po zmianie `cmd/demo`, `httpauth` albo `csrf`: `go -C tools/e2e test ./...` (Chrome) i `go -C tools/zap run . -root ../..`
   (ok. 5 min; pierwszy raz pobiera ok. 340 MB do `out/zap`);
   pakiet dowodów: `go -C tools/evidence run . -root ../.. -postgres -browser -out ../../out/evidence/evidence.md`;
 - najpierw test (wektor, wymaganie ASVS, scenariusz ataku), potem kod;
 - repozytorium `github.com/polestorm/goauthgo` (prywatne, założone 2026-12-01); commit i push tylko na prośbę.
+
+Odstępstwa od układu rodziny: README bez tabeli porównania z konkurencją i bez `docs/methodology.md` (ADR 0012);
+dziennik pojedynczych przebiegów fuzzingu jest w `docs/fuzzing.md`, a dziennik wydań w `docs/test-log.md`.
 
 Zasady własne projektu:
 - **czysty rodowód** (`docs/provenance.md`): nie czytaj, nie kopiuj i nie przenoś kodu bibliotek uwierzytelniania

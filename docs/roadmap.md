@@ -61,7 +61,8 @@ Szacunki z 2026-11-30, w godzinach pracy z asystentem; ADR 0001 potwierdzony prz
 - Zmiany wobec szkiców: `REA-005` (wymiana tokenu) dotyczy tylko `Reauthenticate`, bo potwierdzenie przed
   podpisem nie ma odpowiedzi HTTP; limit prób z `REA-002` jest na sesję, nie na konto.
 - Czego nie ma: moduł adaptera nie jest sprawdzany w CI, bo `gosigngo` jest repozytorium prywatnym bez wydanej
-  wersji (wskazuje je `replace` na katalog obok); kod jednorazowy zużyty przy logowaniu nie zadziała przy
+  wersji (wskazuje je `replace` na katalog obok; od 2026-12-13 adapter wymaga wydanego `gosigngo v0.1.0`
+  i biegnie w CI); kod jednorazowy zużyty przy logowaniu nie zadziała przy
   podpisie w tym samym okresie 30 s (ochrona przed powtórzeniem jest wspólna); sesje usunięte przez `Sweep`
   nie dają zdarzenia wygaśnięcia; odbiór u odbiorcy (QMS z `gosigngo`, K8) należy do etapu 9 i do QMS.
 
